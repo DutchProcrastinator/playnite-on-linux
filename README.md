@@ -58,6 +58,15 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
 | Playnite keeps showing "Launching" and records no playtime | Watches for the game on the Linux side, and runs a small placeholder in Wine while it runs. The placeholder file (`playnite-tracker.exe`) is in the game folder for about 10 seconds |
 
+## Updating Playnite and add-ons
+
+Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Games/playnite-backup`. After every Playnite update, run `./playnite-on-linux.sh fix`. Updating under Wine has not been tested yet.
+
+- Normal (C#) add-ons should work. PowerShell script add-ons give an error.
+- Other themes may show empty squares for some icons.
+- Keep the built-in Steam library add-on: playtime tracking depends on it.
+- Add-ons for other stores start Windows games inside this Wine prefix, not through Proton. Untested.
+
 ## Known limits
 
 - **Playnite scripts don't work.** PowerShell 5.1 can't be installed under Wine, so scripts and script extensions give an error.

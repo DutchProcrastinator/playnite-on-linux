@@ -1,21 +1,18 @@
 # HANDOFF.md
 
 ## Completed (2026-12-17)
-- `playnite-on-linux.sh` with `install`, `sync-steam`, `fix` and `run`, plus README and project notes.
-- Watchdog for the .NET 4.8 setup hang. Tested by freezing a worker: setup recovered after 60 seconds.
-- Full `install` tested in an empty prefix with the real Playnite 10.67 installer (5.5 minutes). `fix` tested on a copy of a working prefix; icons and window buttons confirmed by screenshot.
-- PowerShell stand-in (`install_powershell_stub`). On a prefix copy, the PowerShell-related methods in `Playnite.dll` all resolve, and Play calls Steam with no error (without it, the error appears).
-- Game tracker (`install_tracker`, `C:\Steam\track-game.sh`). Tested with a fake game in both a home and a `/mnt` library: Playnite logged start and stop and saved the playtime.
+- PowerShell stand-in (`install_powershell_stub`): Play no longer shows "Failed to initialize PowerShell script runtime".
+- Game tracker (`install_tracker`, writes `C:\Steam\track-game.sh` and `tracker.exe`): Playnite sees native games start and stop and saves playtime. Steam's `Install=1` setup steps are ignored.
+- Both applied to the daily-use prefix `~/Games/playnite`. Owner confirmed with Beneath a Steel Sky and FINAL FANTASY XI (with its launcher).
+- README: new section on updating Playnite and add-ons.
+- Files: `playnite-on-linux.sh`, `README.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`.
 
 ## Current State
-- Public repo, `main` pushed, no uncommitted changes.
+- `main` pushed, no uncommitted changes, no known bugs.
 - Tested only on Fedora 45, Wine 11.23 Staging, AMD GPU.
-- Not tested: the script's own download of the Playnite installer (a local copy was used), and clicking through the first-run wizard or starting a game from a prefix made by `install`.
-- Not tested: the stand-in in a full new `install` (it runs through `fix`, which was tested), and script extensions in the interface.
-- The original daily-use prefix `~/Games/playnite` was set up by hand. Its backup `~/Games/playnite-backup-before-powershell` (3 GB) must not be deleted without asking the owner.
+- Not tested: the script's own download of the Playnite installer, a full new `install` since the stand-in and tracker were added (both run through `fix`), Playnite's own updater under Wine, script add-ons in the interface.
+- Backup `~/Games/playnite-backup-before-powershell` (3 GB, from before this session's changes) must not be deleted without asking the owner.
 
 ## Next Step
-- The daily-use prefix has the PowerShell stand-in and the game tracker since 2026-12-17. Play works there. The owner still has to confirm with a real game that "Launching" clears and playtime is saved.
-- Collect reports from other setups, see `TASKS.md`.
-
-Files: `playnite-on-linux.sh`, `README.md`.
+- Run a full `install` into a test prefix to check the stand-in and tracker on a fresh setup (`playnite-on-linux.sh`, see `AGENTS.md` > Verify).
+- Then collect reports from other setups, see `TASKS.md`.

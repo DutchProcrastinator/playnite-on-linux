@@ -9,6 +9,7 @@ Read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring or editing.
 - Everything lives in `playnite-on-linux.sh`. Bash, `set -euo pipefail`, quote all paths.
 - `fix` and `sync-steam` must stay safe to run repeatedly.
 - `install` must never touch an existing prefix.
+- Windows helpers (PowerShell stand-in, game tracker) are C# source in the script, compiled in the prefix with its own .NET `csc.exe` by `fix`.
 - Never commit third-party files (Playnite, fonts, Microsoft or Wine binaries).
 - Never commit personal paths, Steam library files or Playnite data.
 - When changing the Playnite version, update the version, URL and SHA256 together, and check that the `TopPanel.xaml` replacements still match.
