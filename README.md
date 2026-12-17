@@ -10,6 +10,8 @@ A single script creates a Wine prefix, installs Playnite 10.67 and applies the f
 - Importing installed Steam games from all your Steam library folders
 - Pressing Play, which starts the game in native Steam (so Proton works as usual)
 - Playtime tracking for games started from Playnite
+- Game icons, covers and backgrounds for Steam games, taken from native Steam
+- Playnite's own icon in the app menu
 
 ## Requirements
 
@@ -56,6 +58,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | A stray extra window for the tray icon | Turns the tray icon off |
 | "Failed to initialize PowerShell script runtime" on the first Play | Builds a small stand-in for the PowerShell library, so Playnite can start games without it |
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
+| Steam games have no icon (Playnite's Steam add-on uses an old Steam protocol that Steam's servers no longer accept) | Adds a small add-on, "Steam images from native Steam", that fills in missing icons, covers and backgrounds from native Steam's own cache |
 | Playnite keeps showing "Launching" and records no playtime | Watches for the game on the Linux side, and runs a small placeholder in Wine while it runs. The placeholder file (`playnite-tracker.exe`) is in the game folder for about 10 seconds |
 
 ## Updating Playnite and add-ons
@@ -74,10 +77,11 @@ Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Game
 - If you cancel the launch in Steam, Playnite keeps showing "Launching" until you cancel it there too.
 - Playtime is not tracked for non-Steam shortcuts and mods, or if the game folder is read-only.
 - Other themes may still show empty squares.
+- Game icons are 32×32 pixels, the size native Steam keeps. Games that native Steam has never shown have no images until it does.
 
 ## Uninstall
 
-Delete the prefix (`~/Games/playnite`) and `~/.local/share/applications/playnite.desktop`. The prefix also holds your Playnite library and settings.
+Delete the prefix (`~/Games/playnite`), `~/.local/share/applications/playnite.desktop` and `~/.local/share/icons/hicolor/256x256/apps/playnite.png`. The prefix also holds your Playnite library and settings.
 
 ## Contributing
 

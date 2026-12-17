@@ -32,6 +32,7 @@ Usage: ${0##*/} COMMAND
   sync-steam               Copy the list of Steam library folders into the prefix.
                            Run this after adding a Steam library folder.
   fix                      Reapply the fonts, icons, Steam bridge, game tracker,
+                           Steam images add-on,
                            PowerShell stand-in and menu entry.
                            Run this after a Playnite update.
   run                      Start Playnite.
@@ -342,14 +343,144 @@ namespace System.Management.Automation.Runspaces
 EOF
 }
 
+# Playnite's Steam add-on gets icon names through an old Steam protocol that Steam's
+# servers no longer accept, so Steam games get no icon. Native Steam already has the
+# icons, covers and backgrounds, so a small add-on fills in the ones that are missing.
+install_steam_art() {
+    say "Installing the Steam images add-on"
+    local steam data tmp dest
+    local csc=$PREFIX/drive_c/windows/Microsoft.NET/Framework/v4.0.30319/csc.exe
+    steam=$(find_steam_dir) || { warn "Native Steam not found, skipping."; return; }
+    [[ -f $csc ]] || { warn ".NET Framework compiler not found, skipping."; return; }
+    data=$(playnite_data_dir)
+    dest=$data/Extensions/NativeSteamArt
+    tmp=$(mktemp -d "$PREFIX/drive_c/pol-build.XXXXXX")
+    cp "$(playnite_dir)/Playnite.SDK.dll" "$tmp/"
+    steam_art_source > "$tmp/art.cs"
+    (cd "$tmp" && wine "$csc" /nologo /target:library /optimize+ /r:Playnite.SDK.dll \
+        /out:NativeSteamArt.dll art.cs) || true
+    if [[ -f $tmp/NativeSteamArt.dll ]]; then
+        mkdir -p "$dest"
+        mv -f "$tmp/NativeSteamArt.dll" "$dest/"
+        printf 'Z:%s\r\n' "${steam//\//\\}\\appcache\\librarycache" > "$dest/librarycache.txt"
+        cat > "$dest/extension.yaml" <<'EOF'
+Id: NativeSteamArt_playnite-on-linux
+Name: Steam images from native Steam
+Author: playnite-on-linux
+Version: 1.0
+Module: NativeSteamArt.dll
+Type: GenericPlugin
+EOF
+    else
+        warn "Could not build the Steam images add-on. Steam games will have no icons."
+    fi
+    rm -rf "$tmp"
+}
+
+steam_art_source() {
+    cat <<'EOF'
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Playnite.SDK;
+using Playnite.SDK.Events;
+using Playnite.SDK.Plugins;
+
+[assembly: System.Reflection.AssemblyTitle("Steam images from native Steam, by playnite-on-linux")]
+
+public class NativeSteamArt : GenericPlugin
+{
+    static readonly Guid SteamPlugin = new Guid("CB91DFC9-B977-43BF-8E70-55F46E410FAB");
+    // Native Steam stores each game's icon as <hash>.jpg in the game's cache folder.
+    static readonly Regex IconName = new Regex("^[0-9a-f]{40}\\.jpg$");
+    static readonly ILogger Log = LogManager.GetLogger();
+    readonly Guid id = new Guid("a81d603b-9388-4321-b219-72a1fa9cde08");
+    readonly object busy = new object();
+
+    public NativeSteamArt(IPlayniteAPI api) : base(api) { }
+    public override Guid Id { get { return id; } }
+
+    public override void OnApplicationStarted(OnApplicationStartedEventArgs args) { Task.Run(() => Fill()); }
+    public override void OnLibraryUpdated(OnLibraryUpdatedEventArgs args) { Task.Run(() => Fill()); }
+
+    static string Find(string dir, Func<string, bool> match)
+    {
+        return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).FirstOrDefault(f => match(Path.GetFileName(f)));
+    }
+
+    void Fill()
+    {
+        lock (busy)
+        {
+            try
+            {
+                var here = Path.GetDirectoryName(GetType().Assembly.Location);
+                var root = File.ReadAllText(Path.Combine(here, "librarycache.txt")).Trim();
+                var db = PlayniteApi.Database;
+                var games = db.Games.Where(g => g.PluginId == SteamPlugin && (string.IsNullOrEmpty(g.Icon)
+                    || string.IsNullOrEmpty(g.CoverImage) || string.IsNullOrEmpty(g.BackgroundImage))).ToList();
+                int count = 0;
+                using (db.BufferedUpdate())
+                {
+                    foreach (var g in games)
+                    {
+                        var dir = Path.Combine(root, g.GameId);
+                        if (!Directory.Exists(dir)) continue;
+                        string f;
+                        bool changed = false;
+                        if (string.IsNullOrEmpty(g.Icon)
+                            && (f = Directory.EnumerateFiles(dir).FirstOrDefault(p => IconName.IsMatch(Path.GetFileName(p)))) != null)
+                        {
+                            g.Icon = db.AddFile(f, g.Id);
+                            changed = true;
+                        }
+                        if (string.IsNullOrEmpty(g.CoverImage)
+                            && (f = Find(dir, n => n == "library_600x900.jpg" || n == "library_capsule.jpg")) != null)
+                        {
+                            g.CoverImage = db.AddFile(f, g.Id);
+                            changed = true;
+                        }
+                        if (string.IsNullOrEmpty(g.BackgroundImage) && (f = Find(dir, n => n == "library_hero.jpg")) != null)
+                        {
+                            g.BackgroundImage = db.AddFile(f, g.Id);
+                            changed = true;
+                        }
+                        if (changed)
+                        {
+                            db.Games.Update(g);
+                            count++;
+                        }
+                    }
+                }
+                Log.Info("Added images from native Steam to " + count + " games.");
+            }
+            catch (Exception e)
+            {
+                Log.Error(e, "Could not add images from native Steam.");
+            }
+        }
+    }
+}
+EOF
+}
+
+playnite_data_dir() {
+    local d
+    # Wine names the user folder after the Linux user. Skip its shared profiles.
+    for d in "$PREFIX/drive_c/users/${USER:-}" "$PREFIX"/drive_c/users/*; do
+        case ${d##*/} in ''|Public|Default|'*') continue ;; esac
+        [[ -d $d/AppData/Roaming ]] && { printf '%s\n' "$d/AppData/Roaming/Playnite"; return; }
+    done
+    die "Wine did not create a user folder in $PREFIX."
+}
+
 # Hardware rendering crashed the first-run wizard, and the tray icon shows up
 # as a stray window, so both are off before Playnite starts for the first time.
 seed_config() {
-    local dir='' d
-    for d in "$PREFIX"/drive_c/users/*/AppData/Roaming; do
-        [[ -d $d && $d != */users/Public/* ]] && dir=$d/Playnite
-    done
-    [[ -n $dir ]] || die "Wine did not create a user folder in $PREFIX."
+    local dir
+    dir=$(playnite_data_dir)
     [[ -e $dir/config.json ]] && return
     say "Writing the first Playnite settings"
     mkdir -p "$dir"
@@ -365,8 +496,15 @@ EOF
 
 install_menu_entry() {
     say "Adding the app menu entry"
-    local exe
-    exe=$(playnite_dir)/Playnite.DesktopApp.exe
+    local dir exe icon=applications-games
+    dir=$(playnite_dir)
+    exe=$dir/Playnite.DesktopApp.exe
+    # Playnite's own logo, from the installed copy.
+    if [[ -f $dir/Themes/Desktop/Default/Images/applogo.png ]]; then
+        mkdir -p "$DATA_HOME/icons/hicolor/256x256/apps"
+        cp -f "$dir/Themes/Desktop/Default/Images/applogo.png" "$DATA_HOME/icons/hicolor/256x256/apps/playnite.png"
+        icon=playnite
+    fi
     mkdir -p "$DATA_HOME/applications"
     cat > "$DATA_HOME/applications/playnite.desktop" <<EOF
 [Desktop Entry]
@@ -374,7 +512,7 @@ Type=Application
 Name=Playnite
 Comment=Game library manager (Wine)
 Exec=env "WINEPREFIX=$PREFIX" WINEDEBUG=-all WINEDLLOVERRIDES=winemenubuilder.exe=d wine "$exe" --forcesoftrender
-Icon=applications-games
+Icon=$icon
 Categories=Game;
 StartupWMClass=playnite.desktopapp.exe
 EOF
@@ -462,6 +600,7 @@ cmd_fix() {
     install_bridge
     install_tracker
     install_powershell_stub
+    install_steam_art
     sync_steam
     install_menu_entry
 }

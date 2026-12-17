@@ -7,6 +7,11 @@
 - README: new section on updating Playnite and add-ons.
 - Files: `playnite-on-linux.sh`, `README.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`.
 
+- Steam images add-on (`install_steam_art`, in Playnite's `Extensions/NativeSteamArt`): fills missing Steam icons, covers and backgrounds from native Steam's `appcache/librarycache`. Cause: Playnite's Steam add-on uses SteamKit2 1.8.3 over TCP, which Steam no longer accepts.
+- App menu icon: Playnite's `applogo.png` copied to `~/.local/share/icons/hicolor/256x256/apps/playnite.png`.
+- Fixed the Wine user folder lookup (it could pick `users/Default`).
+- Tested on a reflink copy of the daily prefix (11 games got images), then applied to `~/Games/playnite` with `fix`. Owner has not looked at it yet; Playnite must be restarted to load the add-on.
+
 ## Current State
 - `main` pushed, no uncommitted changes, no known bugs.
 - Tested only on Fedora 45, Wine 11.23 Staging, AMD GPU.
