@@ -31,7 +31,8 @@ Usage: ${0##*/} COMMAND
                            Downloads the official installer if no file is given.
   sync-steam               Copy the list of Steam library folders into the prefix.
                            Run this after adding a Steam library folder.
-  fix                      Reapply the fonts, icons, Steam bridge and menu entry.
+  fix                      Reapply the fonts, icons, Steam bridge, PowerShell
+                           stand-in and menu entry.
                            Run this after a Playnite update.
   run                      Start Playnite.
 
@@ -128,6 +129,145 @@ EOF
     chmod +x "$PREFIX/drive_c/Steam/steam.exe"
     wine reg add 'HKCU\Software\Valve\Steam' /v SteamExe /d 'c:/Steam/steam.exe' /f >/dev/null
     wine reg add 'HKCU\Software\Valve\Steam' /v SteamPath /d 'c:/Steam' /f >/dev/null
+}
+
+# Playnite creates a PowerShell runtime for every game start and shows an error if
+# that fails. PowerShell 5.1 can't be installed under Wine, so build a stand-in with
+# the few classes Playnite uses. It can be created, but running a script gives an error.
+install_powershell_stub() {
+    say "Installing the PowerShell stand-in"
+    local win=$PREFIX/drive_c/windows dll=System.Management.Automation.dll dest tmp key
+    local csc=$win/Microsoft.NET/Framework/v4.0.30319/csc.exe
+    if [[ -d $win/Microsoft.NET/assembly/GAC_MSIL/System.Management.Automation ]]; then
+        echo "The real PowerShell is installed, nothing to do."
+        return
+    fi
+    [[ -f $csc ]] || { warn ".NET Framework compiler not found, skipping."; return; }
+    dest=$(playnite_dir)
+    tmp=$(mktemp -d "$PREFIX/drive_c/pol-build.XXXXXX")
+    # Public key that belongs to the token Playnite asks for (31bf3856ad364e35).
+    key=$(printf '%s' \
+        0024000004800000940000000602000000240000525341310004000001000100b5fc90e7027f6787 \
+        1e773a8fde8938c81dd402ba65b9201d60593e96c492651e889cc13f1415ebb53fac1131ae0bd333 \
+        c5ee6021672d9718ea31a8aebd0da0072f25d87dba6fc90ffd598ed4da35e44c398c454307e8e33b \
+        8426143daec9f596836f97c8f74750e5975c64e2189f45def46b2a2b1247adc3652bf5c308055da9)
+    printf '%b' "$(sed 's/../\\x&/g' <<<"$key")" > "$tmp/key.pub"
+    powershell_stub_source > "$tmp/stub.cs"
+    (cd "$tmp" && wine "$csc" /nologo /target:library /optimize+ /delaysign+ \
+        /keyfile:key.pub "/out:$dll" stub.cs) || true
+    # .NET refuses a DLL that has a public key but isn't marked as signed. The old
+    # compiler can't set that mark (byte 0x218, in the header that starts at 0x208).
+    if [[ -f $tmp/$dll && $(od -An -tx1 -j520 -N20 "$tmp/$dll" | tr -d ' \n') == 48000000????????????????????????01000000 ]]; then
+        printf '\x09' | dd of="$tmp/$dll" bs=1 seek=536 conv=notrunc status=none
+        mv -f "$tmp/$dll" "$dest/$dll"
+        wine reg add 'HKLM\SOFTWARE\Microsoft\PowerShell\3' /v Install /t REG_DWORD /d 1 /f /reg:32 >/dev/null
+    else
+        warn "Could not build the stand-in. Playnite will show a PowerShell error on the first game start."
+    fi
+    rm -rf "$tmp"
+}
+
+powershell_stub_source() {
+    cat <<'EOF'
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Management.Automation.Runspaces;
+
+[assembly: System.Reflection.AssemblyVersion("3.0.0.0")]
+[assembly: System.Reflection.AssemblyTitle("PowerShell stand-in from playnite-on-linux")]
+
+namespace Microsoft.PowerShell
+{
+    public enum ExecutionPolicy { Unrestricted, RemoteSigned, AllSigned, Restricted, Bypass, Undefined }
+}
+
+namespace System.Management.Automation
+{
+    static class Stub
+    {
+        public static Exception Error()
+        {
+            return new NotSupportedException("PowerShell scripts do not work in Playnite on Linux.");
+        }
+    }
+
+    public class PSObject { public object BaseObject { get { return null; } } }
+    public class ErrorRecord { public string ScriptStackTrace { get { return ""; } } }
+    public class RuntimeException : SystemException { public virtual ErrorRecord ErrorRecord { get { return new ErrorRecord(); } } }
+    public abstract class CommandInfo { }
+    public sealed class PSModuleInfo { public Dictionary<string, CommandInfo> ExportedCommands { get { return new Dictionary<string, CommandInfo>(); } } }
+    public sealed class WildcardPattern { public static string Escape(string pattern) { return pattern; } }
+    public sealed class PathInfo { }
+    public sealed class PathIntrinsics
+    {
+        public PathInfo SetLocation(string path) { return null; }
+        public void PushCurrentLocation(string stackName) { }
+        public PathInfo PopLocation(string stackName) { return null; }
+    }
+    public sealed class PSDataStreams { public void ClearStreams() { } }
+    public sealed class PSCommand { public void Clear() { } }
+
+    public sealed class PowerShell : IDisposable
+    {
+        readonly PSDataStreams streams = new PSDataStreams();
+        PowerShell() { Runspace = new Runspace(); Commands = new PSCommand(); }
+        public static PowerShell Create(InitialSessionState state) { return new PowerShell(); }
+        public Runspace Runspace { get; set; }
+        public PSCommand Commands { get; set; }
+        public PSDataStreams Streams { get { return streams; } }
+        public PowerShell AddCommand(string cmdlet) { throw Stub.Error(); }
+        public PowerShell AddCommand(CommandInfo commandInfo) { throw Stub.Error(); }
+        public PowerShell AddParameter(string parameterName) { throw Stub.Error(); }
+        public PowerShell AddArgument(object value) { throw Stub.Error(); }
+        public Collection<PSObject> Invoke() { throw Stub.Error(); }
+        public Collection<T> Invoke<T>() { throw Stub.Error(); }
+        public void Dispose() { }
+    }
+}
+
+namespace System.Management.Automation.Runspaces
+{
+    public enum PSThreadOptions { Default, UseNewThread, ReuseThread, UseCurrentThread }
+    public enum RunspaceState { BeforeOpen, Opening, Opened, Closed, Closing, Broken, Disconnecting, Disconnected, Connecting }
+
+    public class InitialSessionState
+    {
+        public static InitialSessionState CreateDefault() { return new InitialSessionState(); }
+        public Microsoft.PowerShell.ExecutionPolicy ExecutionPolicy { get; set; }
+        public PSThreadOptions ThreadOptions { get; set; }
+    }
+
+    public sealed class RunspaceStateInfo { public RunspaceState State { get { return RunspaceState.Opened; } } }
+
+    public class SessionStateProxy
+    {
+        readonly Dictionary<string, object> variables = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        readonly PathIntrinsics path = new PathIntrinsics();
+        public virtual PathIntrinsics Path { get { return path; } }
+        public virtual void SetVariable(string name, object value) { variables[name] = value; }
+        public virtual object GetVariable(string name) { object v; variables.TryGetValue(name, out v); return v; }
+    }
+
+    public class Runspace : IDisposable
+    {
+        readonly SessionStateProxy proxy = new SessionStateProxy();
+        readonly RunspaceStateInfo info = new RunspaceStateInfo();
+        public string Name { get; set; }
+        public SessionStateProxy SessionStateProxy { get { return proxy; } }
+        public RunspaceStateInfo RunspaceStateInfo { get { return info; } }
+        public Pipeline CreatePipeline(string command) { throw Stub.Error(); }
+        public void Close() { }
+        public void Dispose() { }
+    }
+
+    public abstract class Pipeline : IDisposable
+    {
+        public Collection<PSObject> Invoke() { throw Stub.Error(); }
+        public void Dispose() { }
+    }
+}
+EOF
 }
 
 # Hardware rendering crashed the first-run wizard, and the tray icon shows up
@@ -248,6 +388,7 @@ cmd_fix() {
     install_fonts
     fix_icons
     install_bridge
+    install_powershell_stub
     sync_steam
     install_menu_entry
 }

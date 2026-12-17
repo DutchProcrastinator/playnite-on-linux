@@ -53,11 +53,12 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | Window buttons show as `0 1 r` | Installs Wine's Marlett and Symbol fonts in the prefix |
 | Three view buttons are empty squares | Uses Playnite's own icon font in the default theme |
 | A stray extra window for the tray icon | Turns the tray icon off |
+| "Failed to initialize PowerShell script runtime" on the first Play | Builds a small stand-in for the PowerShell library, so Playnite can start games without it |
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
 
 ## Known limits
 
-- **PowerShell error:** the first time you press Play after starting Playnite, it says "Failed to initialize PowerShell script runtime". Click OK and the game starts. Playnite scripts don't work, because PowerShell 5.1 is not installed.
+- **Playnite scripts don't work.** PowerShell 5.1 can't be installed under Wine, so scripts and script extensions give an error.
 - Only installed Steam games have been tested. Signing in to Steam inside Playnite, and other stores, are untested.
 - Playtime tracking may be unreliable.
 - Other themes may still show empty squares.
