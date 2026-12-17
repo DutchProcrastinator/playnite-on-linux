@@ -11,6 +11,7 @@
 - None known.
 
 ## Recently Completed
+- [2026-12-17] Playnite now sees native games start and stop, and tracks playtime.
 - [2026-12-17] Removed the PowerShell error with a stand-in DLL.
 - [2026-12-17] Initialized project and repository.
 - [2026-12-17] Worked around the .NET 4.8 setup hang.

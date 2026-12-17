@@ -31,8 +31,8 @@ Usage: ${0##*/} COMMAND
                            Downloads the official installer if no file is given.
   sync-steam               Copy the list of Steam library folders into the prefix.
                            Run this after adding a Steam library folder.
-  fix                      Reapply the fonts, icons, Steam bridge, PowerShell
-                           stand-in and menu entry.
+  fix                      Reapply the fonts, icons, Steam bridge, game tracker,
+                           PowerShell stand-in and menu entry.
                            Run this after a Playnite update.
   run                      Start Playnite.
 
@@ -124,11 +124,83 @@ install_bridge() {
 #!/bin/sh
 # Forwards steam:// links from Playnite (Wine) to the native Linux Steam.
 for a in "\$@"; do case "\$a" in steam://*) u=\$a;; esac; done
+case "\$u" in
+    steam://launch/*|steam://rungameid/*)
+        id=\${u#steam://*/}
+        setsid $(printf '%q' "$PREFIX/drive_c/Steam/track-game.sh") "\${id%%/*}" </dev/null >/dev/null 2>&1 &
+        ;;
+esac
 exec env -u WINEPREFIX -u WINEARCH -u WINEDLLOVERRIDES -u WINEDEBUG -u WINELOADER -u WINESERVER -u WINEDLLPATH -u LD_LIBRARY_PATH $(printf '%q' "$STEAM_CMD") "\${u:-steam://open/games}"
 EOF
     chmod +x "$PREFIX/drive_c/Steam/steam.exe"
     wine reg add 'HKCU\Software\Valve\Steam' /v SteamExe /d 'c:/Steam/steam.exe' /f >/dev/null
     wine reg add 'HKCU\Software\Valve\Steam' /v SteamPath /d 'c:/Steam' /f >/dev/null
+}
+
+# Playnite waits for a Windows process from the game's folder, but native Steam runs
+# the game outside Wine. So watch for the "reaper" process that Steam starts for each
+# game, and run a placeholder from the game's folder in Wine until the reaper is gone.
+install_tracker() {
+    say "Installing the game tracker"
+    local steam tmp dest=$PREFIX/drive_c/Steam
+    local csc=$PREFIX/drive_c/windows/Microsoft.NET/Framework/v4.0.30319/csc.exe
+    steam=$(find_steam_dir) || { warn "Native Steam not found, skipping."; return; }
+    [[ -f $csc ]] || { warn ".NET Framework compiler not found, skipping."; return; }
+    mkdir -p "$dest"
+    tmp=$(mktemp -d "$PREFIX/drive_c/pol-build.XXXXXX")
+    cat > "$tmp/tracker.cs" <<'EOF'
+class Tracker
+{
+    static void Main(string[] args)
+    {
+        while (System.IO.Directory.Exists(@"Z:\proc\" + args[0])) System.Threading.Thread.Sleep(1000);
+    }
+}
+EOF
+    (cd "$tmp" && wine "$csc" /nologo /target:winexe /optimize+ /out:tracker.exe tracker.cs) || true
+    if [[ -f $tmp/tracker.exe ]]; then
+        mv -f "$tmp/tracker.exe" "$dest/tracker.exe"
+    else
+        warn "Could not build the tracker. Playnite will keep showing 'Launching'."
+    fi
+    rm -rf "$tmp"
+    {
+        printf '#!/usr/bin/env bash\nid=$1 steam=%q here=%q wine=%q\nexport WINEPREFIX=%q\n' \
+            "$steam" "$dest" "$(command -v wine)" "$PREFIX"
+        cat <<'EOF'
+# Tells Playnite when a native Steam game starts and stops.
+[[ $id =~ ^[0-9]+$ && -f $here/tracker.exe ]] || exit 0
+# One watcher per game. Fd 9 is closed for child processes, so they can't keep the lock.
+exec 9>"$here/track-$id.lock"
+flock -w 5 9 || exit 0
+
+dir=
+while IFS= read -r lib; do
+    acf=$lib/steamapps/appmanifest_$id.acf
+    [[ -f $acf ]] || continue
+    name=$(sed -nE 's/^[[:space:]]*"installdir"[[:space:]]+"(.*)"[[:space:]]*$/\1/p' "$acf")
+    [[ -n $name && -d $lib/steamapps/common/$name ]] && dir=$lib/steamapps/common/$name
+done < <(sed -nE 's/^[[:space:]]*"path"[[:space:]]+"(.*)"[[:space:]]*$/\1/p' "$steam/steamapps/libraryfolders.vdf")
+[[ -n $dir ]] || exit 0
+
+# The player may still be in a Steam dialog or update, so wait as long as Playnite runs.
+# First-time setup steps have "Install=1" before the "--", so they are not counted.
+until pid=$(pgrep -o -u "$(id -u)" -f "SteamLaunch AppId=$id -- "); do
+    pgrep -u "$(id -u)" -f 'Playnite\.(Desktop|Fullscreen)App\.exe' >/dev/null || exit 0
+    sleep 1 9>&-
+done
+
+# The placeholder must start from the game's folder. Once it runs, its file can go.
+file=$dir/playnite-tracker.exe
+trap 'rm -f "$file"' EXIT
+cp -f "$here/tracker.exe" "$file" || exit 0
+"$wine" "Z:${file//\//\\}" "$pid" 9>&- &
+sleep 10 9>&-
+rm -f "$file"
+while [[ -d /proc/$pid ]]; do sleep 1 9>&-; done
+EOF
+    } > "$dest/track-game.sh"
+    chmod +x "$dest/track-game.sh"
 }
 
 # Playnite creates a PowerShell runtime for every game start and shows an error if
@@ -388,6 +460,7 @@ cmd_fix() {
     install_fonts
     fix_icons
     install_bridge
+    install_tracker
     install_powershell_stub
     sync_steam
     install_menu_entry

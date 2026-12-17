@@ -5,6 +5,7 @@
 - Watchdog for the .NET 4.8 setup hang. Tested by freezing a worker: setup recovered after 60 seconds.
 - Full `install` tested in an empty prefix with the real Playnite 10.67 installer (5.5 minutes). `fix` tested on a copy of a working prefix; icons and window buttons confirmed by screenshot.
 - PowerShell stand-in (`install_powershell_stub`). On a prefix copy, the PowerShell-related methods in `Playnite.dll` all resolve, and Play calls Steam with no error (without it, the error appears).
+- Game tracker (`install_tracker`, `C:\Steam\track-game.sh`). Tested with a fake game in both a home and a `/mnt` library: Playnite logged start and stop and saved the playtime.
 
 ## Current State
 - Public repo, `main` pushed, no uncommitted changes.
@@ -14,7 +15,7 @@
 - The original daily-use prefix `~/Games/playnite` was set up by hand. Its backup `~/Games/playnite-backup-before-powershell` (3 GB) must not be deleted without asking the owner.
 
 ## Next Step
-- The daily-use prefix has the stand-in since 2026-12-17. The owner still has to confirm that Play works there without the error.
+- The owner confirmed that Play starts the game in the daily-use prefix. Still to do there: `fix` for the tracker (with Playnite closed), and a check with a real game.
 - Collect reports from other setups, see `TASKS.md`.
 
 Files: `playnite-on-linux.sh`, `README.md`.

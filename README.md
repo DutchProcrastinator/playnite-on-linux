@@ -9,6 +9,7 @@ A single script creates a Wine prefix, installs Playnite 10.67 and applies the f
 - The Playnite desktop app, with working icons and window buttons
 - Importing installed Steam games from all your Steam library folders
 - Pressing Play, which starts the game in native Steam (so Proton works as usual)
+- Playtime tracking for games started from Playnite
 
 ## Requirements
 
@@ -55,12 +56,14 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | A stray extra window for the tray icon | Turns the tray icon off |
 | "Failed to initialize PowerShell script runtime" on the first Play | Builds a small stand-in for the PowerShell library, so Playnite can start games without it |
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
+| Playnite keeps showing "Launching" and records no playtime | Watches for the game on the Linux side, and runs a small placeholder in Wine while it runs. The placeholder file (`playnite-tracker.exe`) is in the game folder for about 10 seconds |
 
 ## Known limits
 
 - **Playnite scripts don't work.** PowerShell 5.1 can't be installed under Wine, so scripts and script extensions give an error.
 - Only installed Steam games have been tested. Signing in to Steam inside Playnite, and other stores, are untested.
-- Playtime tracking may be unreliable.
+- If you cancel the launch in Steam, Playnite keeps showing "Launching" until you cancel it there too.
+- Playtime is not tracked for non-Steam shortcuts and mods, or if the game folder is read-only.
 - Other themes may still show empty squares.
 
 ## Uninstall

@@ -11,3 +11,5 @@
 - [2026-12-17] PowerShell 5.1 is not installed — its files in WMF 5.1 (KB3191566) are delta patches that Wine's stub `msdelta.dll` can't unpack.
 - [2026-12-17] A stand-in `System.Management.Automation.dll` is compiled in the prefix with .NET's own `csc.exe` — Playnite creates a PowerShell runtime on every Play and shows an error if that fails. Running a script throws a clear error instead of silently doing nothing.
 - [2026-12-17] The stand-in is "public signed" (Microsoft's public key plus the signed flag, no real signature) — Playnite asks for that key, and .NET rejects a delay-signed DLL. This avoids turning off signature checks in the registry.
+- [2026-12-17] Games are tracked by a placeholder `.exe` started from the game's own folder — Playnite's Steam plugin only looks for a Windows process whose path is inside that folder. The file is deleted after 10 seconds, because Wine no longer needs it once it runs.
+- [2026-12-17] A running game is detected by Steam's `reaper SteamLaunch AppId=<id>` process — it exists for native and Proton games alike and ends with the game.
