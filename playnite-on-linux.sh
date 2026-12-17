@@ -499,11 +499,12 @@ install_menu_entry() {
     local dir exe icon=applications-games
     dir=$(playnite_dir)
     exe=$dir/Playnite.DesktopApp.exe
-    # Playnite's own logo, from the installed copy.
+    # Playnite's own logo, from the installed copy. Use its full path: a stale
+    # icon cache in the icon folder would hide a new icon that is found by name.
     if [[ -f $dir/Themes/Desktop/Default/Images/applogo.png ]]; then
         mkdir -p "$DATA_HOME/icons/hicolor/256x256/apps"
-        cp -f "$dir/Themes/Desktop/Default/Images/applogo.png" "$DATA_HOME/icons/hicolor/256x256/apps/playnite.png"
-        icon=playnite
+        icon=$DATA_HOME/icons/hicolor/256x256/apps/playnite.png
+        cp -f "$dir/Themes/Desktop/Default/Images/applogo.png" "$icon"
     fi
     mkdir -p "$DATA_HOME/applications"
     cat > "$DATA_HOME/applications/playnite.desktop" <<EOF
