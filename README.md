@@ -58,7 +58,9 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | A stray extra window for the tray icon | Turns the tray icon off |
 | "Failed to initialize PowerShell script runtime" on the first Play | Builds a small stand-in for the PowerShell library, so Playnite can start games without it |
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
-| Steam games have no icon (Playnite's Steam add-on uses an old Steam protocol that Steam's servers no longer accept) | Adds a small add-on, "Steam images from native Steam", that fills in missing icons, covers and backgrounds from native Steam's own cache |
+| Steam games have no icon (Playnite's Steam add-on uses an old Steam protocol that Steam's servers no longer accept) | Adds a small add-on, "Native Steam helper", that fills in missing icons, covers and backgrounds from native Steam's own cache |
+| Proton and Steam Linux Runtime show up as games | The same add-on moves Steam's tools to Playnite's import exclusions, once. To get one back, remove it from the exclusions in Playnite's library manager |
+| "Cannot set monospace font Consolas" in the log | Sets Playnite's monospace font to Courier New. `fix` only changes this while Playnite is closed |
 | Playnite keeps showing "Launching" and records no playtime | Watches for the game on the Linux side, and runs a small placeholder in Wine while it runs. The placeholder file (`playnite-tracker.exe`) is in the game folder for about 10 seconds |
 
 ## Updating Playnite and add-ons

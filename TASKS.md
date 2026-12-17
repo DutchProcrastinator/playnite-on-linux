@@ -11,6 +11,7 @@
 - None known.
 
 ## Recently Completed
+- [2026-12-17] Steam tools moved to Playnite's import exclusions; monospace font set to Courier New.
 - [2026-12-17] Steam game icons, covers and backgrounds from native Steam; Playnite's logo as the app menu icon.
 - [2026-12-17] Tested a full fresh `install`, including the installer download.
 - [2026-12-17] Playnite now sees native games start and stop, and tracks playtime.

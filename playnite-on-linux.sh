@@ -32,7 +32,7 @@ Usage: ${0##*/} COMMAND
   sync-steam               Copy the list of Steam library folders into the prefix.
                            Run this after adding a Steam library folder.
   fix                      Reapply the fonts, icons, Steam bridge, game tracker,
-                           Steam images add-on,
+                           native Steam helper, monospace font,
                            PowerShell stand-in and menu entry.
                            Run this after a Playnite update.
   run                      Start Playnite.
@@ -346,8 +346,10 @@ EOF
 # Playnite's Steam add-on gets icon names through an old Steam protocol that Steam's
 # servers no longer accept, so Steam games get no icon. Native Steam already has the
 # icons, covers and backgrounds, so a small add-on fills in the ones that are missing.
+# It also moves Steam's own tools (Proton, Steam Linux Runtime) to Playnite's import
+# exclusions, so they don't show up as games.
 install_steam_art() {
-    say "Installing the Steam images add-on"
+    say "Installing the native Steam helper add-on"
     local steam data tmp dest
     local csc=$PREFIX/drive_c/windows/Microsoft.NET/Framework/v4.0.30319/csc.exe
     steam=$(find_steam_dir) || { warn "Native Steam not found, skipping."; return; }
@@ -365,14 +367,14 @@ install_steam_art() {
         printf 'Z:%s\r\n' "${steam//\//\\}\\appcache\\librarycache" > "$dest/librarycache.txt"
         cat > "$dest/extension.yaml" <<'EOF'
 Id: NativeSteamArt_playnite-on-linux
-Name: Steam images from native Steam
+Name: Native Steam helper
 Author: playnite-on-linux
-Version: 1.0
+Version: 1.1
 Module: NativeSteamArt.dll
 Type: GenericPlugin
 EOF
     else
-        warn "Could not build the Steam images add-on. Steam games will have no icons."
+        warn "Could not build the native Steam helper. Steam games will have no icons."
     fi
     rm -rf "$tmp"
 }
@@ -380,15 +382,17 @@ EOF
 steam_art_source() {
     cat <<'EOF'
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Playnite;
 using Playnite.SDK;
 using Playnite.SDK.Events;
 using Playnite.SDK.Plugins;
 
-[assembly: System.Reflection.AssemblyTitle("Steam images from native Steam, by playnite-on-linux")]
+[assembly: System.Reflection.AssemblyTitle("Native Steam helper, by playnite-on-linux")]
 
 public class NativeSteamArt : GenericPlugin
 {
@@ -402,65 +406,97 @@ public class NativeSteamArt : GenericPlugin
     public NativeSteamArt(IPlayniteAPI api) : base(api) { }
     public override Guid Id { get { return id; } }
 
-    public override void OnApplicationStarted(OnApplicationStartedEventArgs args) { Task.Run(() => Fill()); }
-    public override void OnLibraryUpdated(OnLibraryUpdatedEventArgs args) { Task.Run(() => Fill()); }
+    public override void OnApplicationStarted(OnApplicationStartedEventArgs args) { Task.Run(() => Sync()); }
+    public override void OnLibraryUpdated(OnLibraryUpdatedEventArgs args) { Task.Run(() => Sync()); }
 
     static string Find(string dir, Func<string, bool> match)
     {
         return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).FirstOrDefault(f => match(Path.GetFileName(f)));
     }
 
-    void Fill()
+    void Sync()
     {
         lock (busy)
         {
             try
             {
-                var here = Path.GetDirectoryName(GetType().Assembly.Location);
-                var root = File.ReadAllText(Path.Combine(here, "librarycache.txt")).Trim();
-                var db = PlayniteApi.Database;
-                var games = db.Games.Where(g => g.PluginId == SteamPlugin && (string.IsNullOrEmpty(g.Icon)
-                    || string.IsNullOrEmpty(g.CoverImage) || string.IsNullOrEmpty(g.BackgroundImage))).ToList();
-                int count = 0;
-                using (db.BufferedUpdate())
-                {
-                    foreach (var g in games)
-                    {
-                        var dir = Path.Combine(root, g.GameId);
-                        if (!Directory.Exists(dir)) continue;
-                        string f;
-                        bool changed = false;
-                        if (string.IsNullOrEmpty(g.Icon)
-                            && (f = Directory.EnumerateFiles(dir).FirstOrDefault(p => IconName.IsMatch(Path.GetFileName(p)))) != null)
-                        {
-                            g.Icon = db.AddFile(f, g.Id);
-                            changed = true;
-                        }
-                        if (string.IsNullOrEmpty(g.CoverImage)
-                            && (f = Find(dir, n => n == "library_600x900.jpg" || n == "library_capsule.jpg")) != null)
-                        {
-                            g.CoverImage = db.AddFile(f, g.Id);
-                            changed = true;
-                        }
-                        if (string.IsNullOrEmpty(g.BackgroundImage) && (f = Find(dir, n => n == "library_hero.jpg")) != null)
-                        {
-                            g.BackgroundImage = db.AddFile(f, g.Id);
-                            changed = true;
-                        }
-                        if (changed)
-                        {
-                            db.Games.Update(g);
-                            count++;
-                        }
-                    }
-                }
-                Log.Info("Added images from native Steam to " + count + " games.");
+                ExcludeTools();
+                AddImages();
             }
             catch (Exception e)
             {
-                Log.Error(e, "Could not add images from native Steam.");
+                Log.Error(e, "Native Steam helper failed.");
             }
         }
+    }
+
+    // Steam's tools have a toolmanifest.vdf in their folder. Each tool is excluded only
+    // once, so the player can take it off the exclusion list and keep it.
+    void ExcludeTools()
+    {
+        var db = PlayniteApi.Database;
+        var listFile = Path.Combine(GetPluginUserDataPath(), "excluded-tools.txt");
+        var done = new HashSet<string>(File.Exists(listFile) ? File.ReadAllLines(listFile) : new string[0]);
+        var tools = db.Games.Where(g => g.PluginId == SteamPlugin && !done.Contains(g.GameId)
+            && !string.IsNullOrEmpty(g.InstallDirectory)
+            && File.Exists(Path.Combine(g.InstallDirectory, "toolmanifest.vdf"))).ToList();
+        if (tools.Count == 0) return;
+        using (db.BufferedUpdate())
+        {
+            foreach (var g in tools)
+            {
+                var item = new ImportExclusionItem(g.GameId, g.Name, SteamPlugin, "Steam");
+                if (db.ImportExclusions.Get(item.Id) == null) db.ImportExclusions.Add(item);
+                db.Games.Remove(g.Id);
+                done.Add(g.GameId);
+            }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(listFile));
+        File.WriteAllLines(listFile, done.ToArray());
+        Log.Info("Moved " + tools.Count + " Steam tools to the import exclusions.");
+    }
+
+    void AddImages()
+    {
+        var here = Path.GetDirectoryName(GetType().Assembly.Location);
+        var root = File.ReadAllText(Path.Combine(here, "librarycache.txt")).Trim();
+        var db = PlayniteApi.Database;
+        var games = db.Games.Where(g => g.PluginId == SteamPlugin && (string.IsNullOrEmpty(g.Icon)
+            || string.IsNullOrEmpty(g.CoverImage) || string.IsNullOrEmpty(g.BackgroundImage))).ToList();
+        int count = 0;
+        using (db.BufferedUpdate())
+        {
+            foreach (var g in games)
+            {
+                var dir = Path.Combine(root, g.GameId);
+                if (!Directory.Exists(dir)) continue;
+                string f;
+                bool changed = false;
+                if (string.IsNullOrEmpty(g.Icon)
+                    && (f = Directory.EnumerateFiles(dir).FirstOrDefault(p => IconName.IsMatch(Path.GetFileName(p)))) != null)
+                {
+                    g.Icon = db.AddFile(f, g.Id);
+                    changed = true;
+                }
+                if (string.IsNullOrEmpty(g.CoverImage)
+                    && (f = Find(dir, n => n == "library_600x900.jpg" || n == "library_capsule.jpg")) != null)
+                {
+                    g.CoverImage = db.AddFile(f, g.Id);
+                    changed = true;
+                }
+                if (string.IsNullOrEmpty(g.BackgroundImage) && (f = Find(dir, n => n == "library_hero.jpg")) != null)
+                {
+                    g.BackgroundImage = db.AddFile(f, g.Id);
+                    changed = true;
+                }
+                if (changed)
+                {
+                    db.Games.Update(g);
+                    count++;
+                }
+            }
+        }
+        Log.Info("Added images from native Steam to " + count + " games.");
     }
 }
 EOF
@@ -487,11 +523,29 @@ seed_config() {
     cat > "$dir/config.json" <<'EOF'
 {
   "DisableHwAcceleration": true,
+  "MonospaceFontFamilyName": "Courier New",
   "EnableTray": false,
   "CloseToTray": false,
   "MinimizeToTray": false
 }
 EOF
+}
+
+# Playnite's monospace font is Consolas, which Wine lacks. Use Courier New from the
+# Microsoft core fonts. Playnite saves its settings on exit, so only change them while it is closed.
+fix_mono_font() {
+    say "Setting the monospace font"
+    local cfg pid
+    cfg=$(playnite_data_dir)/config.json
+    [[ -f $cfg && -f $PREFIX/drive_c/windows/Fonts/cour.ttf ]] || { echo "Nothing to change."; return; }
+    grep -Eq '"MonospaceFontFamilyName": *"Consolas"' "$cfg" || { echo "Nothing to change."; return; }
+    for pid in $(pgrep -u "$(id -u)" -f 'Playnite\.(Desktop|Fullscreen)App\.exe' || true); do
+        if tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | grep -qxF "WINEPREFIX=$PREFIX"; then
+            warn "Playnite is running. Close it and run '${0##*/} fix' again to set the monospace font."
+            return
+        fi
+    done
+    sed -Ei 's/("MonospaceFontFamilyName": *)"Consolas"/\1"Courier New"/' "$cfg"
 }
 
 install_menu_entry() {
@@ -602,6 +656,7 @@ cmd_fix() {
     install_tracker
     install_powershell_stub
     install_steam_art
+    fix_mono_font
     sync_steam
     install_menu_entry
 }

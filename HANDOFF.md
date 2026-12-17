@@ -12,6 +12,8 @@
 - Fixed the Wine user folder lookup (it could pick `users/Default`).
 - Tested on a reflink copy of the daily prefix (11 games got images), then applied to `~/Games/playnite` with `fix`. Owner has not looked at it yet; Playnite must be restarted to load the add-on.
 
+- Native Steam helper 1.1: also moves Steam tools (folders with `toolmanifest.vdf`) to Playnite's import exclusions; tested on a prefix copy, 7 tools excluded. `fix_mono_font` sets `MonospaceFontFamilyName` to Courier New, only while Playnite is closed. On the daily prefix the font is not set yet: Playnite was running. Owner must close Playnite and run `fix` again.
+
 ## Current State
 - `main` pushed, no uncommitted changes, no known bugs.
 - Tested only on Fedora 45, Wine 11.23 Staging, AMD GPU.
