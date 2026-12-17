@@ -1,26 +1,24 @@
 # HANDOFF.md
 
 ## Completed (2026-12-17)
-- PowerShell stand-in (`install_powershell_stub`): Play no longer shows "Failed to initialize PowerShell script runtime".
-- Game tracker (`install_tracker`, writes `C:\Steam\track-game.sh` and `tracker.exe`): Playnite sees native games start and stop and saves playtime. Steam's `Install=1` setup steps are ignored.
-- Both applied to the daily-use prefix `~/Games/playnite`. Owner confirmed with Beneath a Steel Sky and FINAL FANTASY XI (with its launcher).
-- README: new section on updating Playnite and add-ons.
+- Full fresh `install` tested in a headless test prefix, including the installer download (exit code 0).
+- Native Steam helper add-on (`install_steam_art`, C# compiled by `fix`, in Playnite's `Extensions/NativeSteamArt`):
+  - Fills missing Steam icons, covers and backgrounds from native Steam's `appcache/librarycache`. Cause: Playnite's Steam add-on uses SteamKit2 1.8.3 over TCP, which Steam's servers no longer accept.
+  - Moves Steam tools (folders with `toolmanifest.vdf`) to Playnite's import exclusions, once each.
+- `fix_mono_font`: sets Playnite's monospace font to Courier New (no Consolas in Wine), only while Playnite is closed.
+- App menu icon: Playnite's `applogo.png`, referenced by full path (a stale icon cache hid it by name).
+- Fixed the Wine user folder lookup, which could pick `users/Default`.
+- Removed 10 leftover `wine-extension-*.desktop` and 4 MIME files from the first install (owner approved).
+- All applied to `~/Games/playnite` and confirmed by the owner: taskbar and dash icon, game images, tools gone, font set.
 - Files: `playnite-on-linux.sh`, `README.md`, `AGENTS.md`, `DECISIONS.md`, `TASKS.md`.
-
-- Steam images add-on (`install_steam_art`, in Playnite's `Extensions/NativeSteamArt`): fills missing Steam icons, covers and backgrounds from native Steam's `appcache/librarycache`. Cause: Playnite's Steam add-on uses SteamKit2 1.8.3 over TCP, which Steam no longer accepts.
-- App menu icon: Playnite's `applogo.png` copied to `~/.local/share/icons/hicolor/256x256/apps/playnite.png`, referenced by full path (a stale `icon-theme.cache` there hid it by name, and the taskbar icon vanished). Owner confirmed the taskbar icon.
-- Fixed the Wine user folder lookup (it could pick `users/Default`).
-- Tested on a reflink copy of the daily prefix (11 games got images), then applied to `~/Games/playnite` with `fix`. Owner has not looked at it yet; Playnite must be restarted to load the add-on.
-
-- Native Steam helper 1.1: also moves Steam tools (folders with `toolmanifest.vdf`) to Playnite's import exclusions; tested on a prefix copy, 7 tools excluded. `fix_mono_font` sets `MonospaceFontFamilyName` to Courier New, only while Playnite is closed. On the daily prefix the font is not set yet: Playnite was running. Owner must close Playnite and run `fix` again.
 
 ## Current State
 - `main` pushed, no uncommitted changes, no known bugs.
 - Tested only on Fedora 45, Wine 11.23 Staging, AMD GPU.
-- A full new `install` was tested on 2026-12-17 in a headless test prefix, including the script's own download of the installer: .NET 4.8, Playnite, fonts, icons, bridge, tracker and stand-in all set up, exit code 0.
 - Not tested: Playnite's own updater under Wine, script add-ons in the interface, Flatpak Steam (not installed on this PC).
-- Backup `~/Games/playnite-backup-before-powershell` (3 GB, from before this session's changes) must not be deleted without asking the owner.
+- Game icons are 32x32 (what native Steam caches); larger `.ico` files in `Steam/steam/games` would need `appinfo.vdf` parsing.
+- Backup `~/Games/playnite-backup-before-powershell` (3 GB) must not be deleted without asking the owner.
 
 ## Next Step
-- Collect reports from other setups, see `TASKS.md`.
-- Flatpak Steam support needs a PC with Flatpak Steam to test on.
+- Collect reports from other setups (`TASKS.md`).
+- Flatpak Steam support (`find_steam_dir` and `STEAM_CMD` in `playnite-on-linux.sh`) needs a PC with Flatpak Steam to test on.

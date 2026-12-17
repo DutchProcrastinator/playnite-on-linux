@@ -19,6 +19,7 @@ Read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring or editing.
 - `bash -n playnite-on-linux.sh` (and `shellcheck` if installed)
 - Test against a separate prefix, never the one in daily use:
   `PLAYNITE_PREFIX=~/Games/playnite-test XDG_DATA_HOME=/tmp/pol-data ./playnite-on-linux.sh fix`
+- To test against a real library, use a reflink copy (btrfs): `cp -a --reflink=always ~/Games/playnite ~/Games/playnite-test`. Delete it afterwards.
 - To keep windows off the desktop, run it inside `gamescope --backend headless --` with `WAYLAND_DISPLAY` unset.
 - To test Play without starting a real game: run `fix` with `STEAM_CMD` set to a script that logs its arguments, then start Playnite with `--start <game id>`. To fake a running game, let that script start a process with `SteamLaunch AppId=<id> -- ` in its command line.
 - To test the .NET watchdog, freeze a worker during `install`: `kill -STOP` on a process matching `NGen Worker Process` in the test prefix.
