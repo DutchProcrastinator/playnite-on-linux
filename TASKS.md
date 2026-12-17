@@ -5,12 +5,13 @@
 
 ## Immediate Next Steps
 1. Collect reports from other distros, GPUs and Wine versions.
-2. Consider support for Flatpak Steam.
+2. Consider support for Flatpak Steam (needs a PC with Flatpak Steam to test).
 
 ## Active Bugs / Blockers
 - None known.
 
 ## Recently Completed
+- [2026-12-17] Tested a full fresh `install`, including the installer download.
 - [2026-12-17] Playnite now sees native games start and stop, and tracks playtime.
 - [2026-12-17] Removed the PowerShell error with a stand-in DLL.
 - [2026-12-17] Initialized project and repository.

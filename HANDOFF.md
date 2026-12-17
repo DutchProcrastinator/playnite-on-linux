@@ -10,9 +10,10 @@
 ## Current State
 - `main` pushed, no uncommitted changes, no known bugs.
 - Tested only on Fedora 45, Wine 11.23 Staging, AMD GPU.
-- Not tested: the script's own download of the Playnite installer, a full new `install` since the stand-in and tracker were added (both run through `fix`), Playnite's own updater under Wine, script add-ons in the interface.
+- A full new `install` was tested on 2026-12-17 in a headless test prefix, including the script's own download of the installer: .NET 4.8, Playnite, fonts, icons, bridge, tracker and stand-in all set up, exit code 0.
+- Not tested: Playnite's own updater under Wine, script add-ons in the interface, Flatpak Steam (not installed on this PC).
 - Backup `~/Games/playnite-backup-before-powershell` (3 GB, from before this session's changes) must not be deleted without asking the owner.
 
 ## Next Step
-- Run a full `install` into a test prefix to check the stand-in and tracker on a fresh setup (`playnite-on-linux.sh`, see `AGENTS.md` > Verify).
-- Then collect reports from other setups, see `TASKS.md`.
+- Collect reports from other setups, see `TASKS.md`.
+- Flatpak Steam support needs a PC with Flatpak Steam to test on.
