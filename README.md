@@ -1,0 +1,75 @@
+# playnite-on-linux
+
+Run [Playnite](https://playnite.link) on Linux under Wine, and launch your Steam games through **native Linux Steam**.
+
+A single script creates a Wine prefix, installs Playnite 10.67 and applies the fixes needed to make it usable. This is an unofficial project: Playnite does not support Linux, so please don't report Wine problems to its developers.
+
+## What works
+
+- The Playnite desktop app, with working icons and window buttons
+- Importing installed Steam games from all your Steam library folders
+- Pressing Play, which starts the game in native Steam (so Proton works as usual)
+
+## Requirements
+
+- 64-bit Wine with 32-bit support, and `winetricks`
+- Native Steam (not Flatpak), started at least once
+- Any Proton version installed in Steam, or Wine's own `marlett.ttf` and `symbol.ttf`
+- About 3 GB of disk space
+
+Developed on Fedora 45 with Wine 11.23 Staging, GNOME Wayland and an AMD GPU. Other setups are untested.
+
+## Install
+
+```bash
+git clone https://github.com/DutchProcrastinator/playnite-on-linux.git
+cd playnite-on-linux
+./playnite-on-linux.sh install
+```
+
+This downloads Playnite from its official GitHub release and checks the checksum. Winetricks downloads the Microsoft core fonts and .NET Framework 4.8 from their own sources; by installing them you accept Microsoft's licence terms. Installing .NET takes a few minutes and can look stuck. Leave it running, and don't close any setup windows: if a .NET helper process hangs, the script ends it and setup continues.
+
+Already have the Playnite installer? Use `./playnite-on-linux.sh install path/to/Playnite.exe`.
+
+Then start Playnite from the app menu. In the first-run wizard, enable the Steam library and import installed games.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `install [file]` | Create the prefix and install Playnite |
+| `sync-steam` | Update the Steam library folders. Run it after adding one |
+| `fix` | Reapply all fixes. Run it after a Playnite update |
+| `run` | Start Playnite |
+
+Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite`), `STEAM_DIR` and `STEAM_CMD`. Use the same values each time.
+
+## What the script fixes
+
+| Problem under Wine | Fix |
+| --- | --- |
+| .NET 4.8 setup hangs forever | Ends a precompile helper (`NGen Worker Process`) after 60 seconds without any CPU use, so setup can continue |
+| Crash in the first-run wizard | Software rendering (`--forcesoftrender` and `DisableHwAcceleration`) |
+| Window buttons show as `0 1 r` | Installs Wine's Marlett and Symbol fonts in the prefix |
+| Three view buttons are empty squares | Uses Playnite's own icon font in the default theme |
+| A stray extra window for the tray icon | Turns the tray icon off |
+| Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
+
+## Known limits
+
+- **PowerShell error:** the first time you press Play after starting Playnite, it says "Failed to initialize PowerShell script runtime". Click OK and the game starts. Playnite scripts don't work, because PowerShell 5.1 is not installed.
+- Only installed Steam games have been tested. Signing in to Steam inside Playnite, and other stores, are untested.
+- Playtime tracking may be unreliable.
+- Other themes may still show empty squares.
+
+## Uninstall
+
+Delete the prefix (`~/Games/playnite`) and `~/.local/share/applications/playnite.desktop`. The prefix also holds your Playnite library and settings.
+
+## Contributing
+
+Reports from other distros and GPUs are welcome. Project notes are in [AGENTS.md](AGENTS.md), [TASKS.md](TASKS.md), [DECISIONS.md](DECISIONS.md) and [HANDOFF.md](HANDOFF.md).
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). Playnite, Wine, Steam and the Microsoft components are separate projects with their own licences, and none of them are included here.

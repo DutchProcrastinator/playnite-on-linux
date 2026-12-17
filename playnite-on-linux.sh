@@ -1,0 +1,269 @@
+#!/usr/bin/env bash
+# playnite-on-linux - set up Playnite under Wine, launching games through native Steam.
+# Copyright (C) 2026 DutchProcrastinator
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+
+PLAYNITE_VERSION=10.67
+PLAYNITE_URL=https://github.com/JosefNemec/Playnite/releases/download/10.67/Playnite1067.exe
+PLAYNITE_SHA256=1d48626e8912c8dd8e63c7bacb4a8b5843311b1999a7fdab18b92750d1137289
+
+PREFIX=${PLAYNITE_PREFIX:-$HOME/Games/playnite}
+STEAM_CMD=${STEAM_CMD:-$(command -v steam || true)}
+STEAM_DIR=${STEAM_DIR:-}
+DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/playnite-on-linux
+
+export WINEPREFIX=$PREFIX WINEARCH=win64
+export WINEDEBUG=${WINEDEBUG:--all}
+# Stop Wine from adding its own menu entries and file associations.
+export WINEDLLOVERRIDES="winemenubuilder.exe=d"
+
+say() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'Warning: %s\n' "$*" >&2; }
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<EOF
+Usage: ${0##*/} COMMAND
+
+  install [INSTALLER.exe]  Create the Wine prefix and install Playnite $PLAYNITE_VERSION.
+                           Downloads the official installer if no file is given.
+  sync-steam               Copy the list of Steam library folders into the prefix.
+                           Run this after adding a Steam library folder.
+  fix                      Reapply the fonts, icons, Steam bridge and menu entry.
+                           Run this after a Playnite update.
+  run                      Start Playnite.
+
+Environment:
+  PLAYNITE_PREFIX  Wine prefix           (default: ~/Games/playnite)
+  STEAM_DIR        native Steam folder   (default: detected)
+  STEAM_CMD        native Steam command  (default: steam from PATH)
+EOF
+}
+
+need() {
+    local c
+    for c in "$@"; do command -v "$c" >/dev/null || die "'$c' is not installed."; done
+}
+
+playnite_dir() {
+    local exe
+    for exe in "$PREFIX"/drive_c/users/*/AppData/Local/Playnite/Playnite.DesktopApp.exe; do
+        [[ -f $exe ]] && { dirname "$exe"; return; }
+    done
+    die "Playnite not found in $PREFIX. Run '${0##*/} install' first."
+}
+
+find_steam_dir() {
+    local d
+    for d in "$STEAM_DIR" "$HOME/.local/share/Steam" "$HOME/.steam/steam"; do
+        [[ -n $d && -f $d/steamapps/libraryfolders.vdf ]] && { printf '%s\n' "$d"; return; }
+    done
+    return 1
+}
+
+# Wine's Marlett draws the window buttons. Without it they show as "0 1 r".
+install_fonts() {
+    say "Installing the Marlett and Symbol fonts"
+    local steam name src dest=$PREFIX/drive_c/windows/Fonts
+    local -a roots=(/usr/share/wine /usr/share/fonts /usr/local/share/wine /opt)
+    steam=$(find_steam_dir) && roots+=("$steam/steamapps/common" "$steam/compatibilitytools.d")
+    mkdir -p "$dest"
+    for name in marlett symbol; do
+        src=$(find "${roots[@]}" -name "$name.ttf" -path '*wine*' -print -quit 2>/dev/null || true)
+        if [[ -z $src ]]; then
+            warn "$name.ttf not found. Install any Proton version in Steam, then run '${0##*/} fix'."
+            continue
+        fi
+        cp -f "$src" "$dest/$name.ttf"
+        wine reg add 'HKLM\Software\Microsoft\Windows NT\CurrentVersion\Fonts' \
+            /v "${name^} (TrueType)" /d "$name.ttf" /f >/dev/null
+    done
+}
+
+# The default theme takes three icons from Segoe UI Symbol, which Wine lacks.
+# Use Playnite's own bundled icon font for them instead.
+fix_icons() {
+    say "Fixing the view buttons"
+    local xaml
+    xaml=$(playnite_dir)/Themes/Desktop/Default/Views/TopPanel.xaml
+    [[ -f $xaml ]] || { warn "TopPanel.xaml not found, skipping."; return; }
+    if ! grep -q 'FontFamily="Segoe UI Symbol"' "$xaml"; then
+        echo "Nothing to change."
+        return
+    fi
+    cp -f "$xaml" "$xaml.orig"
+    local ico='FontFamily="{DynamicResource FontIcoFont}"' seg='FontFamily="Segoe UI Symbol"'
+    sed -i \
+        -e "s/&#xE145;\" $seg/\&#xef75;\" $ico/" \
+        -e "s/&#xE138;\" $seg/\&#xee06;\" $ico/" \
+        -e "s/&#xE14C;\" $seg/\&#xedf4;\" $ico/" "$xaml"
+}
+
+sync_steam() {
+    say "Copying the Steam library list"
+    local steam d
+    steam=$(find_steam_dir) || { warn "Native Steam not found, skipping. Set STEAM_DIR if it is elsewhere."; return; }
+    for d in steamapps config; do
+        mkdir -p "$PREFIX/drive_c/Steam/$d"
+        # "/mnt/games" becomes "Z:\\mnt\\games" (backslashes are escaped in VDF).
+        sed -E '/^[[:space:]]*"path"[[:space:]]/{s|/|\\\\|g;s|("path"[[:space:]]+")|\1Z:|}' \
+            "$steam/steamapps/libraryfolders.vdf" > "$PREFIX/drive_c/Steam/$d/libraryfolders.vdf"
+    done
+}
+
+# Playnite sees a Windows Steam at C:\Steam. Its steam.exe is a shell script
+# that Wine hands to Linux, which opens the steam:// link in native Steam.
+install_bridge() {
+    say "Installing the Steam bridge"
+    [[ -n $STEAM_CMD ]] || { warn "No 'steam' command found, skipping. Set STEAM_CMD if it is elsewhere."; return; }
+    mkdir -p "$PREFIX/drive_c/Steam"
+    cat > "$PREFIX/drive_c/Steam/steam.exe" <<EOF
+#!/bin/sh
+# Forwards steam:// links from Playnite (Wine) to the native Linux Steam.
+for a in "\$@"; do case "\$a" in steam://*) u=\$a;; esac; done
+exec env -u WINEPREFIX -u WINEARCH -u WINEDLLOVERRIDES -u WINEDEBUG -u WINELOADER -u WINESERVER -u WINEDLLPATH -u LD_LIBRARY_PATH $(printf '%q' "$STEAM_CMD") "\${u:-steam://open/games}"
+EOF
+    chmod +x "$PREFIX/drive_c/Steam/steam.exe"
+    wine reg add 'HKCU\Software\Valve\Steam' /v SteamExe /d 'c:/Steam/steam.exe' /f >/dev/null
+    wine reg add 'HKCU\Software\Valve\Steam' /v SteamPath /d 'c:/Steam' /f >/dev/null
+}
+
+# Hardware rendering crashed the first-run wizard, and the tray icon shows up
+# as a stray window, so both are off before Playnite starts for the first time.
+seed_config() {
+    local dir='' d
+    for d in "$PREFIX"/drive_c/users/*/AppData/Roaming; do
+        [[ -d $d && $d != */users/Public/* ]] && dir=$d/Playnite
+    done
+    [[ -n $dir ]] || die "Wine did not create a user folder in $PREFIX."
+    [[ -e $dir/config.json ]] && return
+    say "Writing the first Playnite settings"
+    mkdir -p "$dir"
+    cat > "$dir/config.json" <<'EOF'
+{
+  "DisableHwAcceleration": true,
+  "EnableTray": false,
+  "CloseToTray": false,
+  "MinimizeToTray": false
+}
+EOF
+}
+
+install_menu_entry() {
+    say "Adding the app menu entry"
+    local exe
+    exe=$(playnite_dir)/Playnite.DesktopApp.exe
+    mkdir -p "$DATA_HOME/applications"
+    cat > "$DATA_HOME/applications/playnite.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Playnite
+Comment=Game library manager (Wine)
+Exec=env "WINEPREFIX=$PREFIX" WINEDEBUG=-all WINEDLLOVERRIDES=winemenubuilder.exe=d wine "$exe" --forcesoftrender
+Icon=applications-games
+Categories=Game;
+StartupWMClass=playnite.desktopapp.exe
+EOF
+}
+
+# .NET setup precompiles its libraries in "NGen Worker" processes. Under Wine one
+# of these sometimes hangs, and setup then waits for it forever. Ending the idle
+# worker is safe: setup carries on, and .NET compiles that library when needed.
+stuck_worker_watchdog() {
+    local limit=${NGEN_IDLE_SECONDS:-60} step=5 pid ticks
+    local -A last=() idle=()
+    while sleep "$step"; do
+        for pid in $(pgrep -u "$(id -u)" -f 'NGen Worker Process' || true); do
+            # Only touch processes that belong to this prefix.
+            tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | grep -qxF "WINEPREFIX=$PREFIX" || continue
+            ticks=$(awk '{print $14 + $15}' "/proc/$pid/stat" 2>/dev/null) || continue
+            if [[ $ticks == "${last[$pid]:-}" ]]; then
+                idle[$pid]=$((${idle[$pid]:-0} + step))
+            else
+                idle[$pid]=0
+            fi
+            last[$pid]=$ticks
+            if ((idle[$pid] >= limit)); then
+                echo "A .NET helper process was stuck for ${idle[$pid]} seconds. Ending it so setup can continue."
+                kill -9 "$pid" 2>/dev/null || true
+                unset "last[$pid]" "idle[$pid]"
+            fi
+        done
+    done
+}
+
+get_installer() {
+    local file=$CACHE_DIR/Playnite-$PLAYNITE_VERSION.exe
+    if ! sha256sum --status -c <<<"$PLAYNITE_SHA256  $file" 2>/dev/null; then
+        need curl
+        mkdir -p "$CACHE_DIR"
+        curl -fL --progress-bar -o "$file.part" "$PLAYNITE_URL" >&2
+        sha256sum --status -c <<<"$PLAYNITE_SHA256  $file.part" || die "Checksum mismatch on the downloaded installer."
+        mv "$file.part" "$file"
+    fi
+    printf '%s\n' "$file"
+}
+
+cmd_install() {
+    need wine wineserver winetricks
+    local installer=${1:-}
+    [[ -z $installer || -f $installer ]] || die "No such file: $installer"
+    if [[ -d $PREFIX && -n $(ls -A "$PREFIX") ]]; then
+        die "$PREFIX already exists. Use 'fix', or set PLAYNITE_PREFIX to another folder."
+    fi
+    if [[ -z $installer ]]; then
+        say "Getting the Playnite $PLAYNITE_VERSION installer"
+        installer=$(get_installer)
+    fi
+
+    say "Creating the Wine prefix in $PREFIX"
+    mkdir -p "$PREFIX"
+    wineboot -i
+    # Winetricks drops WINEDLLOVERRIDES, so store this in the prefix as well.
+    wine reg add 'HKCU\Software\Wine\DllOverrides' /v winemenubuilder.exe /d '' /f >/dev/null
+    wineserver -w
+    say "Installing Microsoft core fonts and .NET Framework 4.8 (this takes a while)"
+    stuck_worker_watchdog &
+    local watchdog=$!
+    # shellcheck disable=SC2064
+    trap "kill $watchdog 2>/dev/null || true" EXIT
+    winetricks -q corefonts dotnet48 win10
+    kill "$watchdog" 2>/dev/null || true
+    trap - EXIT
+    seed_config
+    say "Installing Playnite"
+    wine "$installer" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART || warn "The installer ended with code $?."
+    # The installer starts Playnite by itself, without software rendering.
+    wineserver -k || true
+    wineserver -w
+    cmd_fix
+    say "Done. Start Playnite from the app menu or with '${0##*/} run'."
+}
+
+cmd_fix() {
+    need wine
+    playnite_dir >/dev/null
+    install_fonts
+    fix_icons
+    install_bridge
+    sync_steam
+    install_menu_entry
+}
+
+cmd_run() {
+    need wine
+    local dir
+    dir=$(playnite_dir)
+    exec wine "$dir/Playnite.DesktopApp.exe" --forcesoftrender
+}
+
+case ${1:-} in
+    install) shift; cmd_install "$@" ;;
+    sync-steam) playnite_dir >/dev/null; sync_steam ;;
+    fix) cmd_fix ;;
+    run) cmd_run ;;
+    -h|--help|help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

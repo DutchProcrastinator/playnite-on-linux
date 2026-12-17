@@ -1,0 +1,13 @@
+.DS_Store
+*.swp
+*~
+.env
+.env.local
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# Never commit third-party binaries
+*.exe
+*.dll
+*.ttf

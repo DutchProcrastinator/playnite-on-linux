@@ -1,0 +1,24 @@
+# AGENTS.md
+
+`playnite-on-linux`: one Bash script that sets up Playnite under Wine and launches games through native Linux Steam.
+
+## Cold start
+Read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring or editing.
+
+## Rules
+- Everything lives in `playnite-on-linux.sh`. Bash, `set -euo pipefail`, quote all paths.
+- `fix` and `sync-steam` must stay safe to run repeatedly.
+- `install` must never touch an existing prefix.
+- Never commit third-party files (Playnite, fonts, Microsoft or Wine binaries).
+- Never commit personal paths, Steam library files or Playnite data.
+- When changing the Playnite version, update the version, URL and SHA256 together, and check that the `TopPanel.xaml` replacements still match.
+- Keep this file under 60 lines.
+
+## Verify
+- `bash -n playnite-on-linux.sh` (and `shellcheck` if installed)
+- Test against a separate prefix, never the one in daily use:
+  `PLAYNITE_PREFIX=~/Games/playnite-test XDG_DATA_HOME=/tmp/pol-data ./playnite-on-linux.sh fix`
+- To keep windows off the desktop, run it inside `gamescope --backend headless --` with `WAYLAND_DISPLAY` unset.
+
+## Wrap-up
+Keep `README.md`, `TASKS.md`, `DECISIONS.md` and `HANDOFF.md` current. Make small commits after verified changes and push to `main`.
