@@ -14,7 +14,7 @@
 - The original daily-use prefix `~/Games/playnite` was set up by hand. Its backup `~/Games/playnite-backup-before-powershell` (3 GB) must not be deleted without asking the owner.
 
 ## Next Step
-- The daily-use prefix does not have the stand-in yet: run `./playnite-on-linux.sh fix` with Playnite closed (owner's go-ahead needed).
-- Then collect reports from other setups, see `TASKS.md`.
+- The daily-use prefix has the stand-in since 2026-12-17. The owner still has to confirm that Play works there without the error.
+- Collect reports from other setups, see `TASKS.md`.
 
 Files: `playnite-on-linux.sh`, `README.md`.
