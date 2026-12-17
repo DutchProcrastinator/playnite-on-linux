@@ -19,6 +19,9 @@ Read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring or editing.
 - Test against a separate prefix, never the one in daily use:
   `PLAYNITE_PREFIX=~/Games/playnite-test XDG_DATA_HOME=/tmp/pol-data ./playnite-on-linux.sh fix`
 - To keep windows off the desktop, run it inside `gamescope --backend headless --` with `WAYLAND_DISPLAY` unset.
+- To test the .NET watchdog, freeze a worker during `install`: `kill -STOP` on a process matching `NGen Worker Process` in the test prefix.
+- Don't judge the Playnite installer by its exit code under Wine; check that `Playnite.DesktopApp.exe` exists.
+- Don't edit the script while a test is running it: Bash reads it as it goes.
 
 ## Wrap-up
 Keep `README.md`, `TASKS.md`, `DECISIONS.md` and `HANDOFF.md` current. Make small commits after verified changes and push to `main`.
