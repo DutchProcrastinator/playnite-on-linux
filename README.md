@@ -72,7 +72,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 
 Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Games/playnite-backup`. After every Playnite update, run `./playnite-on-linux.sh fix`. Updating under Wine has not been tested yet.
 
-- Normal (C#) add-ons should work. PowerShell script add-ons give an error.
+- Normal (C#) add-ons should work. Tested: HowLongToBeat, GameActivity, Playtime Insights, Ludusavi. PowerShell script add-ons give an error.
 - Other themes may show empty squares for some icons.
 - Keep the built-in Steam library add-on: playtime tracking depends on it.
 - Add-ons for other stores start Windows games inside this Wine prefix, not through Proton. Untested.
