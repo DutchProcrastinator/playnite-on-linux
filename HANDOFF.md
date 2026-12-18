@@ -1,7 +1,7 @@
 # HANDOFF.md
 
 ## Completed (2026-12-18)
-- AVIF description images (Steam now serves store images as AVIF; FFXVI showed broken images): the Native Steam helper downloads them, `avif2png.exe` (shell script) converts them with avifdec/heif-convert/vips/ffmpeg/magick, and the description points at the PNG. Tested in a reflink copy: 13 images converted, descriptions rewritten. Rendering in Playnite not yet confirmed by the owner.
+- AVIF description images (Steam now serves store images as AVIF; FFXVI showed broken images): the Native Steam helper downloads them, `avif2png.exe` (shell script) converts them with avifdec/heif-convert/vips/ffmpeg/magick, and the description points at the PNG. Tested in a reflink copy: 13 images converted, descriptions rewritten. Owner confirmed the images show in FFXVI's description.
 - Headless screenshots work with `gamescopectl screenshot <path>` from inside the gamescope session.
 - Ludusavi bridge (`install_ludusavi`, `fix_ludusavi_setting`): `C:\windows\ludusavi.exe` (C#, compiled by `fix`) runs the native Ludusavi through `C:\Ludusavi\run.exe`. Tested in a reflink copy: version check, `api`, `backups`, exit codes, quoting, Unicode, `C:\` path translation; the add-on's log shows valid JSON.
 - Not yet applied to `~/Games/playnite`: the owner must close Playnite and run `fix`.
