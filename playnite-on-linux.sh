@@ -375,7 +375,7 @@ install_steam_art() {
 Id: NativeSteamArt_playnite-on-linux
 Name: Native Steam helper
 Author: playnite-on-linux
-Version: 1.2
+Version: 1.3
 Module: NativeSteamArt.dll
 Type: GenericPlugin
 EOF
@@ -390,17 +390,19 @@ EOF
 avif_converter() {
     cat <<EOF
 #!/usr/bin/env bash
-# Converts images/\$1.avif to images/\$1.png for the native Steam helper.
+# Converts images/\$1.avif or images/\$1.mp4 to images/\$1.png for the native Steam helper.
 unset WINEPREFIX WINEARCH WINEDLLOVERRIDES WINEDEBUG WINELOADER WINESERVER WINEDLLPATH LD_LIBRARY_PATH
 d=$(printf '%q' "$1")
 n=\$1
 [[ \$n =~ ^[0-9a-f]{32}\$ ]] || exit 1
-in=\$d/\$n.avif out=\$d/\$n.png tmp=\$d/\$n.tmp.png
-for tool in avifdec heif-convert vips ffmpeg magick; do
+in=\$d/\$n.avif out=\$d/\$n.png tmp=\$d/\$n.tmp.png tools="avifdec heif-convert vips ffmpeg magick"
+# A video clip: its poster is the first frame, often black, so pick a typical frame.
+if [[ -f \$d/\$n.mp4 ]]; then in=\$d/\$n.mp4 tools=ffmpeg; fi
+for tool in \$tools; do
     command -v "\$tool" >/dev/null || continue
     case \$tool in
         vips) vips copy "\$in" "\$tmp" ;;
-        ffmpeg) ffmpeg -nostdin -loglevel error -y -i "\$in" -frames:v 1 "\$tmp" ;;
+        ffmpeg) ffmpeg -nostdin -loglevel error -y -i "\$in" -vf thumbnail=120 -frames:v 1 "\$tmp" ;;
         *) "\$tool" "\$in" "\$tmp" ;;
     esac >/dev/null 2>&1 </dev/null
     if [[ -s \$tmp ]]; then mv -f "\$tmp" "\$out"; rm -f "\$in"; exit 0; fi
@@ -438,6 +440,7 @@ public class NativeSteamArt : GenericPlugin
     static readonly Regex IconName = new Regex("^[0-9a-f]{40}\\.jpg$");
     // An <img> whose source is an AVIF image, which Wine can't show.
     static readonly Regex AvifImg = new Regex("(<img\\b[^>]*?\\bsrc=\")(https?://[^\"]+?\\.avif(?:\\?[^\"]*)?)\"", RegexOptions.IgnoreCase);
+    static readonly Regex VideoPoster = new Regex("\\.poster\\.avif(?=\\?|$)", RegexOptions.IgnoreCase);
     static readonly ILogger Log = LogManager.GetLogger();
     readonly Guid id = new Guid("a81d603b-9388-4321-b219-72a1fa9cde08");
     readonly object busy = new object();
@@ -508,15 +511,30 @@ public class NativeSteamArt : GenericPlugin
         if (count > 0) Log.Info("Replaced AVIF images in the descriptions of " + count + " games.");
     }
 
+    static string Hash(string text)
+    {
+        using (var md5 = MD5.Create())
+            return BitConverter.ToString(md5.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
+    }
+
     static string ToPng(WebClient web, string converter, string dir, string url)
     {
-        string name;
-        using (var md5 = MD5.Create())
-            name = BitConverter.ToString(md5.ComputeHash(Encoding.UTF8.GetBytes(url))).Replace("-", "").ToLowerInvariant();
+        // "<name>.poster.avif" is the first frame of the clip "<name>.mp4", often black.
+        var clip = VideoPoster.IsMatch(url) ? VideoPoster.Replace(url, ".mp4") : null;
+        var name = Hash(clip ?? url);
         string png = Path.Combine(dir, name + ".png"), failed = Path.Combine(dir, name + ".failed");
         if (File.Exists(png)) return png;
         if (File.Exists(failed)) return null;
-        try { web.DownloadFile(url, Path.Combine(dir, name + ".avif")); }
+        try
+        {
+            if (clip == null) web.DownloadFile(url, Path.Combine(dir, name + ".avif"));
+            else
+            {
+                var mp4 = Path.Combine(dir, name + ".mp4");
+                try { web.DownloadFile(clip, mp4); }
+                catch (WebException) { File.Delete(mp4); web.DownloadFile(url, Path.Combine(dir, name + ".avif")); }
+            }
+        }
         catch (Exception e) { Log.Warn("Could not download " + url + ": " + e.Message); return null; }
         // Wine can't wait for a Linux process, so wait for its result file.
         Process.Start(new ProcessStartInfo(converter, name) { UseShellExecute = false });

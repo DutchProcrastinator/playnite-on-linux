@@ -11,7 +11,7 @@ A single script creates a Wine prefix, installs Playnite 10.67 and applies the f
 - Pressing Play, which starts the game in native Steam (so Proton works as usual)
 - Playtime tracking for games started from Playnite
 - Game icons, covers and backgrounds for Steam games, taken from native Steam
-- Images in Steam store descriptions (converted from AVIF, which Wine can't show)
+- Images in Steam store descriptions (converted from AVIF, which Wine can't show; animated clips become a still frame)
 - Playnite's own icon in the app menu
 - The [Ludusavi](https://github.com/mtkennerly/ludusavi) add-on, using your native Linux Ludusavi
 
@@ -21,7 +21,7 @@ A single script creates a Wine prefix, installs Playnite 10.67 and applies the f
 - Native Steam (not Flatpak), started at least once
 - Any Proton version installed in Steam, or Wine's own `marlett.ttf` and `symbol.ttf`
 - About 3 GB of disk space
-- Optional: `ffmpeg`, `avifdec` (libavif) or `heif-convert` (libheif), for images in game descriptions
+- Optional: `ffmpeg`, `avifdec` (libavif) or `heif-convert` (libheif), for images in game descriptions (`ffmpeg` is needed for stills of animated clips)
 
 Developed on Fedora 45 with Wine 11.23 Staging, GNOME Wayland and an AMD GPU. Other setups are untested.
 
@@ -62,7 +62,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | "Failed to initialize PowerShell script runtime" on the first Play | Builds a small stand-in for the PowerShell library, so Playnite can start games without it |
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
 | Steam games have no icon (Playnite's Steam add-on uses an old Steam protocol that Steam's servers no longer accept) | Adds a small add-on, "Native Steam helper", that fills in missing icons, covers and backgrounds from native Steam's own cache |
-| Images in game descriptions are broken (Steam now serves them as AVIF, which Wine can't decode) | The same add-on downloads them, converts them to PNG with a native Linux tool (`avifdec`, `heif-convert`, `vips`, `ffmpeg` or ImageMagick, whichever works) and points the description at the PNG. Run `fix` again after installing one of these |
+| Images in game descriptions are broken (Steam now serves them as AVIF, which Wine can't decode) | The same add-on downloads them, converts them to PNG with a native Linux tool (`avifdec`, `heif-convert`, `vips`, `ffmpeg` or ImageMagick, whichever works) and points the description at the PNG. Animated clips, whose AVIF poster is often a black first frame, become a typical frame of the clip (needs `ffmpeg`). Run `fix` again after installing one of these |
 | Proton and Steam Linux Runtime show up as games | The same add-on moves Steam's tools to Playnite's import exclusions, once. To get one back, remove it from the exclusions in Playnite's library manager |
 | "Cannot set monospace font Consolas" in the log | Sets Playnite's monospace font to Courier New. `fix` only changes this while Playnite is closed |
 | The Ludusavi add-on says Ludusavi is not installed | Puts a small `C:\windows\ludusavi.exe` in the prefix that runs your native Ludusavi, so the add-on's default path `ludusavi` works. A Linux path in the add-on's settings is changed back to `ludusavi` (only while Playnite is closed). Run `fix` again after installing Ludusavi |

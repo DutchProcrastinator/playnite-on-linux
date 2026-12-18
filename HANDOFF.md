@@ -1,6 +1,7 @@
 # HANDOFF.md
 
 ## Completed (2026-12-18)
+- Animated description clips: Steam shows them as `<video>` with a `.poster.avif` first frame, often black (Q.U.B.E. 10th Anniversary). Add-on v1.3 downloads the `.mp4` instead and `avif2png.exe` takes a typical frame with ffmpeg. Tested on a reflink copy (3 clips + 1 plain AVIF converted).
 - AVIF description images: Steam now serves store-description images only as AVIF (or video), which Wine can't decode, so FFXVI showed broken images. The Native Steam helper add-on (v1.2) downloads them, `Extensions/NativeSteamArt/avif2png.exe` (a shell script written by `fix`) converts them with avifdec/heif-convert/vips/ffmpeg/magick, and the description points at the PNG in the add-on's data folder. Re-applied on startup, library update and metadata download. Applied to `~/Games/playnite` and confirmed by the owner.
 - Ludusavi bridge (`C:\windows\ludusavi.exe` → native Ludusavi): applied and confirmed working by the owner.
 - Found that `gamescopectl screenshot` captures the headless gamescope session (added to `AGENTS.md`).
