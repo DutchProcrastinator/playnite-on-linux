@@ -24,6 +24,7 @@ Read `HANDOFF.md`, `TASKS.md` and `DECISIONS.md` before exploring or editing.
 - To see the headless window, run `gamescopectl screenshot /tmp/shot.png` from a script inside that gamescope session (X root captures are black).
 - To test Play without starting a real game: run `fix` with `STEAM_CMD` set to a script that logs its arguments, then start Playnite with `--start <game id>`. To fake a running game, let that script start a process with `SteamLaunch AppId=<id> -- ` in its command line.
 - To test the .NET watchdog, freeze a worker during `install`: `kill -STOP` on a process matching `NGen Worker Process` in the test prefix.
+- To read a Playnite library (`games.db`, collection `Game`), copy it and compile a small C# reader in the prefix against `AppData/Local/Playnite/LiteDB.dll` with `csc /r:LiteDB.dll`.
 - Don't judge the Playnite installer by its exit code under Wine; check that `Playnite.DesktopApp.exe` exists.
 - Don't edit the script while a test is running it: Bash reads it as it goes.
 

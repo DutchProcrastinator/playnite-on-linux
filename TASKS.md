@@ -11,6 +11,7 @@
 - None known.
 
 ## Recently Completed
+- [2026-12-18] Restored FFXVI add-on history (GameActivity, Playtime Insights) from the Windows backup.
 - [2026-12-18] Animated description clips (Q.U.B.E. 10th Anniversary showed black images) shown as a still frame.
 - [2026-12-18] AVIF images in Steam descriptions converted to PNG (FFXVI showed broken images).
 - [2026-12-18] Ludusavi add-on works with the native Linux Ludusavi.
