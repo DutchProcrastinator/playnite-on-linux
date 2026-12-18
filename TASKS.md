@@ -11,6 +11,7 @@
 - None known.
 
 ## Recently Completed
+- [2026-12-18] AVIF images in Steam descriptions converted to PNG (FFXVI showed broken images).
 - [2026-12-18] Ludusavi add-on works with the native Linux Ludusavi.
 - [2026-12-17] Steam tools moved to Playnite's import exclusions; monospace font set to Courier New.
 - [2026-12-17] Steam game icons, covers and backgrounds from native Steam; Playnite's logo as the app menu icon.

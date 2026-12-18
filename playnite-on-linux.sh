@@ -367,11 +367,15 @@ install_steam_art() {
         mkdir -p "$dest"
         mv -f "$tmp/NativeSteamArt.dll" "$dest/"
         printf 'Z:%s\r\n' "${steam//\//\\}\\appcache\\librarycache" > "$dest/librarycache.txt"
+        local images=$data/ExtensionsData/a81d603b-9388-4321-b219-72a1fa9cde08/images
+        avif_converter "$images" > "$dest/avif2png.exe"
+        chmod +x "$dest/avif2png.exe"
+        rm -f "$images"/*.failed # retry, in case a converter was installed since
         cat > "$dest/extension.yaml" <<'EOF'
 Id: NativeSteamArt_playnite-on-linux
 Name: Native Steam helper
 Author: playnite-on-linux
-Version: 1.1
+Version: 1.2
 Module: NativeSteamArt.dll
 Type: GenericPlugin
 EOF
@@ -381,17 +385,48 @@ EOF
     rm -rf "$tmp"
 }
 
+# Steam's store descriptions now show AVIF images, which Wine can't decode. The add-on
+# downloads them and starts this script, which converts them with a native Linux tool.
+avif_converter() {
+    cat <<EOF
+#!/usr/bin/env bash
+# Converts images/\$1.avif to images/\$1.png for the native Steam helper.
+unset WINEPREFIX WINEARCH WINEDLLOVERRIDES WINEDEBUG WINELOADER WINESERVER WINEDLLPATH LD_LIBRARY_PATH
+d=$(printf '%q' "$1")
+n=\$1
+[[ \$n =~ ^[0-9a-f]{32}\$ ]] || exit 1
+in=\$d/\$n.avif out=\$d/\$n.png tmp=\$d/\$n.tmp.png
+for tool in avifdec heif-convert vips ffmpeg magick; do
+    command -v "\$tool" >/dev/null || continue
+    case \$tool in
+        vips) vips copy "\$in" "\$tmp" ;;
+        ffmpeg) ffmpeg -nostdin -loglevel error -y -i "\$in" -frames:v 1 "\$tmp" ;;
+        *) "\$tool" "\$in" "\$tmp" ;;
+    esac >/dev/null 2>&1 </dev/null
+    if [[ -s \$tmp ]]; then mv -f "\$tmp" "\$out"; rm -f "\$in"; exit 0; fi
+done
+rm -f "\$tmp" "\$in"
+: >"\$d/\$n.failed"
+EOF
+}
+
 steam_art_source() {
     cat <<'EOF'
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Playnite;
 using Playnite.SDK;
 using Playnite.SDK.Events;
+using Playnite.SDK.Models;
 using Playnite.SDK.Plugins;
 
 [assembly: System.Reflection.AssemblyTitle("Native Steam helper, by playnite-on-linux")]
@@ -401,11 +436,21 @@ public class NativeSteamArt : GenericPlugin
     static readonly Guid SteamPlugin = new Guid("CB91DFC9-B977-43BF-8E70-55F46E410FAB");
     // Native Steam stores each game's icon as <hash>.jpg in the game's cache folder.
     static readonly Regex IconName = new Regex("^[0-9a-f]{40}\\.jpg$");
+    // An <img> whose source is an AVIF image, which Wine can't show.
+    static readonly Regex AvifImg = new Regex("(<img\\b[^>]*?\\bsrc=\")(https?://[^\"]+?\\.avif(?:\\?[^\"]*)?)\"", RegexOptions.IgnoreCase);
     static readonly ILogger Log = LogManager.GetLogger();
     readonly Guid id = new Guid("a81d603b-9388-4321-b219-72a1fa9cde08");
     readonly object busy = new object();
 
-    public NativeSteamArt(IPlayniteAPI api) : base(api) { }
+    public NativeSteamArt(IPlayniteAPI api) : base(api)
+    {
+        // Downloading metadata replaces the description, so check updated games too.
+        api.Database.Games.ItemUpdated += (s, e) =>
+        {
+            var games = e.UpdatedItems.Select(u => u.NewData).Where(HasAvif).ToList();
+            if (games.Count > 0) Task.Run(() => { lock (busy) Guard(() => ConvertAvif(games)); });
+        };
+    }
     public override Guid Id { get { return id; } }
 
     public override void OnApplicationStarted(OnApplicationStartedEventArgs args) { Task.Run(() => Sync()); }
@@ -416,20 +461,69 @@ public class NativeSteamArt : GenericPlugin
         return Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).FirstOrDefault(f => match(Path.GetFileName(f)));
     }
 
+    static void Guard(Action a)
+    {
+        try { a(); }
+        catch (Exception e) { Log.Error(e, "Native Steam helper failed."); }
+    }
+
     void Sync()
     {
         lock (busy)
         {
-            try
+            Guard(ExcludeTools);
+            Guard(AddImages);
+            Guard(() => ConvertAvif(PlayniteApi.Database.Games.ToList()));
+        }
+    }
+
+    static bool HasAvif(Game g) { return g.Description != null && AvifImg.IsMatch(g.Description); }
+
+    // Points AVIF images in descriptions to PNG copies in the add-on's data folder.
+    void ConvertAvif(List<Game> candidates)
+    {
+        var converter = Path.Combine(Path.GetDirectoryName(GetType().Assembly.Location), "avif2png.exe");
+        var games = candidates.Where(HasAvif).ToList();
+        if (games.Count == 0 || !File.Exists(converter)) return;
+        var dir = Path.Combine(GetPluginUserDataPath(), "images");
+        Directory.CreateDirectory(dir);
+        var db = PlayniteApi.Database;
+        int count = 0;
+        using (var web = new WebClient())
+        using (db.BufferedUpdate())
+        {
+            foreach (var g in games)
             {
-                ExcludeTools();
-                AddImages();
-            }
-            catch (Exception e)
-            {
-                Log.Error(e, "Native Steam helper failed.");
+                var text = AvifImg.Replace(g.Description, m =>
+                {
+                    var png = ToPng(web, converter, dir, WebUtility.HtmlDecode(m.Groups[2].Value));
+                    return png == null ? m.Value : m.Groups[1].Value + new Uri(png).AbsoluteUri + "\"";
+                });
+                if (text == g.Description) continue;
+                g.Description = text;
+                db.Games.Update(g);
+                count++;
             }
         }
+        if (count > 0) Log.Info("Replaced AVIF images in the descriptions of " + count + " games.");
+    }
+
+    static string ToPng(WebClient web, string converter, string dir, string url)
+    {
+        string name;
+        using (var md5 = MD5.Create())
+            name = BitConverter.ToString(md5.ComputeHash(Encoding.UTF8.GetBytes(url))).Replace("-", "").ToLowerInvariant();
+        string png = Path.Combine(dir, name + ".png"), failed = Path.Combine(dir, name + ".failed");
+        if (File.Exists(png)) return png;
+        if (File.Exists(failed)) return null;
+        try { web.DownloadFile(url, Path.Combine(dir, name + ".avif")); }
+        catch (Exception e) { Log.Warn("Could not download " + url + ": " + e.Message); return null; }
+        // Wine can't wait for a Linux process, so wait for its result file.
+        Process.Start(new ProcessStartInfo(converter, name) { UseShellExecute = false });
+        for (int i = 0; i < 600 && !File.Exists(png) && !File.Exists(failed); i++) Thread.Sleep(100);
+        if (File.Exists(png)) return png;
+        Log.Warn("Could not convert " + url + ". Install ffmpeg, libavif (avifdec) or libheif.");
+        return null;
     }
 
     // Steam's tools have a toolmanifest.vdf in their folder. Each tool is excluded only
