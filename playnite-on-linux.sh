@@ -11,6 +11,7 @@ PLAYNITE_SHA256=1d48626e8912c8dd8e63c7bacb4a8b5843311b1999a7fdab18b92750d1137289
 PREFIX=${PLAYNITE_PREFIX:-$HOME/Games/playnite}
 STEAM_CMD=${STEAM_CMD:-$(command -v steam || true)}
 STEAM_DIR=${STEAM_DIR:-}
+LUDUSAVI_CMD=${LUDUSAVI_CMD:-$(command -v ludusavi || { [[ -x $HOME/.local/bin/ludusavi ]] && echo "$HOME/.local/bin/ludusavi"; } || true)}
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/playnite-on-linux
 
@@ -32,7 +33,7 @@ Usage: ${0##*/} COMMAND
   sync-steam               Copy the list of Steam library folders into the prefix.
                            Run this after adding a Steam library folder.
   fix                      Reapply the fonts, icons, Steam bridge, game tracker,
-                           native Steam helper, monospace font,
+                           native Steam helper, Ludusavi bridge, monospace font,
                            PowerShell stand-in and menu entry.
                            Run this after a Playnite update.
   run                      Start Playnite.
@@ -41,6 +42,7 @@ Environment:
   PLAYNITE_PREFIX  Wine prefix           (default: ~/Games/playnite)
   STEAM_DIR        native Steam folder   (default: detected)
   STEAM_CMD        native Steam command  (default: steam from PATH)
+  LUDUSAVI_CMD     native Ludusavi       (default: ludusavi from PATH or ~/.local/bin)
 EOF
 }
 
@@ -502,6 +504,124 @@ public class NativeSteamArt : GenericPlugin
 EOF
 }
 
+# The Ludusavi add-on runs "ludusavi", sends it a request and reads its answer. Wine
+# can start the native Linux Ludusavi, but can't wait for it, and Windows pipes don't
+# reach it. So C:\windows\ludusavi.exe runs it through a shell script with files for
+# its arguments, input, output and exit code, waits for the exit code and passes the output on.
+install_ludusavi() {
+    say "Installing the Ludusavi bridge"
+    local tmp dest=$PREFIX/drive_c/Ludusavi
+    local csc=$PREFIX/drive_c/windows/Microsoft.NET/Framework/v4.0.30319/csc.exe
+    [[ -n $LUDUSAVI_CMD ]] || { echo "Native Ludusavi not found, skipping. Set LUDUSAVI_CMD if it is installed."; return; }
+    [[ -f $csc ]] || { warn ".NET Framework compiler not found, skipping."; return; }
+    mkdir -p "$dest/runs"
+    cat > "$dest/run.exe" <<EOF
+#!/usr/bin/env bash
+# Runs the native Ludusavi for C:\\windows\\ludusavi.exe, with the files in runs/\$1.
+d=$(printf '%q' "$dest")/runs/\$1
+mapfile -d '' -t args <"\$d/args"
+env -u WINEPREFIX -u WINEARCH -u WINEDLLOVERRIDES -u WINEDEBUG -u WINELOADER -u WINESERVER -u WINEDLLPATH -u LD_LIBRARY_PATH \\
+    $(printf '%q' "$LUDUSAVI_CMD") "\${args[@]}" <"\$d/in" >"\$d/out" 2>"\$d/err"
+echo \$? >"\$d/code.tmp" && mv -f "\$d/code.tmp" "\$d/code"
+EOF
+    chmod +x "$dest/run.exe"
+    tmp=$(mktemp -d "$PREFIX/drive_c/pol-build.XXXXXX")
+    ludusavi_bridge_source > "$tmp/ludusavi.cs"
+    (cd "$tmp" && wine "$csc" /nologo /target:exe /optimize+ /out:ludusavi.exe ludusavi.cs) || true
+    if [[ -f $tmp/ludusavi.exe ]]; then
+        mv -f "$tmp/ludusavi.exe" "$PREFIX/drive_c/windows/ludusavi.exe"
+    else
+        warn "Could not build the Ludusavi bridge."
+    fi
+    rm -rf "$tmp"
+    fix_ludusavi_setting
+}
+
+ludusavi_bridge_source() {
+    cat <<'EOF'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+class LudusaviBridge
+{
+    [DllImport("kernel32", CharSet = CharSet.Unicode)]
+    static extern IntPtr wine_get_unix_file_name(string dosPath);
+    [DllImport("kernel32")]
+    static extern IntPtr GetProcessHeap();
+    [DllImport("kernel32")]
+    static extern bool HeapFree(IntPtr heap, uint flags, IntPtr mem);
+
+    // Turns C:\... into the Linux path, so native Ludusavi understands it.
+    static string Unix(string path)
+    {
+        IntPtr p = wine_get_unix_file_name(path);
+        if (p == IntPtr.Zero) return path;
+        int n = 0;
+        while (Marshal.ReadByte(p, n) != 0) n++;
+        byte[] bytes = new byte[n];
+        Marshal.Copy(p, bytes, 0, n);
+        HeapFree(GetProcessHeap(), 0, p);
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    static int Main(string[] args)
+    {
+        string id = Guid.NewGuid().ToString("N"), run = @"C:\Ludusavi\runs\" + id;
+        Directory.CreateDirectory(run);
+        try
+        {
+            // Only "api" gets input from the add-on. Other commands may have inherited a
+            // stdin that never closes, so they get none.
+            using (var input = File.Create(run + @"\in"))
+                if (args.Length > 0 && args[0] == "api") Console.OpenStandardInput().CopyTo(input);
+            // Wine doesn't undo Windows quoting for a Linux program, so the arguments go in a file.
+            var list = new StringBuilder();
+            foreach (string a in args)
+                list.Append(Regex.IsMatch(a, @"^[A-Za-z]:\\") ? Unix(a) : a).Append('\0');
+            File.WriteAllText(run + @"\args", list.ToString(), new UTF8Encoding(false));
+            Process.Start(new ProcessStartInfo(@"C:\Ludusavi\run.exe", id) { UseShellExecute = false });
+            while (!File.Exists(run + @"\code")) Thread.Sleep(100);
+            using (var f = File.OpenRead(run + @"\out")) using (var o = Console.OpenStandardOutput()) f.CopyTo(o);
+            using (var f = File.OpenRead(run + @"\err")) using (var o = Console.OpenStandardError()) f.CopyTo(o);
+            int code;
+            return int.TryParse(File.ReadAllText(run + @"\code").Trim(), out code) ? code : 1;
+        }
+        finally
+        {
+            try { Directory.Delete(run, true); } catch (Exception) { }
+        }
+    }
+}
+EOF
+}
+
+# A Linux path in the add-on's settings can't work from Wine. Use "ludusavi", which
+# finds the bridge. Playnite saves add-on settings on exit, so only while it is closed.
+fix_ludusavi_setting() {
+    local cfg
+    cfg=$(playnite_data_dir)/ExtensionsData/72e2de43-d859-44d8-914e-4277741c8208/config.json
+    [[ -f $cfg ]] && grep -Eq '"ExecutablePath": *"[~/]' "$cfg" || return 0
+    if playnite_running; then
+        warn "Playnite is running. Close it and run '${0##*/} fix' again, or set the Ludusavi path to 'ludusavi' in the add-on settings."
+        return
+    fi
+    sed -Ei 's|("ExecutablePath": *)"[~/][^"]*"|\1"ludusavi"|' "$cfg"
+    echo "Set the Ludusavi add-on's executable path to 'ludusavi'."
+}
+
+playnite_running() {
+    local pid
+    for pid in $(pgrep -u "$(id -u)" -f 'Playnite\.(Desktop|Fullscreen)App\.exe' || true); do
+        tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | grep -qxF "WINEPREFIX=$PREFIX" && return 0
+    done
+    return 1
+}
+
 playnite_data_dir() {
     local d
     # Wine names the user folder after the Linux user. Skip its shared profiles.
@@ -535,16 +655,14 @@ EOF
 # Microsoft core fonts. Playnite saves its settings on exit, so only change them while it is closed.
 fix_mono_font() {
     say "Setting the monospace font"
-    local cfg pid
+    local cfg
     cfg=$(playnite_data_dir)/config.json
     [[ -f $cfg && -f $PREFIX/drive_c/windows/Fonts/cour.ttf ]] || { echo "Nothing to change."; return; }
     grep -Eq '"MonospaceFontFamilyName": *"Consolas"' "$cfg" || { echo "Nothing to change."; return; }
-    for pid in $(pgrep -u "$(id -u)" -f 'Playnite\.(Desktop|Fullscreen)App\.exe' || true); do
-        if tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | grep -qxF "WINEPREFIX=$PREFIX"; then
-            warn "Playnite is running. Close it and run '${0##*/} fix' again to set the monospace font."
-            return
-        fi
-    done
+    if playnite_running; then
+        warn "Playnite is running. Close it and run '${0##*/} fix' again to set the monospace font."
+        return
+    fi
     sed -Ei 's/("MonospaceFontFamilyName": *)"Consolas"/\1"Courier New"/' "$cfg"
 }
 
@@ -656,6 +774,7 @@ cmd_fix() {
     install_tracker
     install_powershell_stub
     install_steam_art
+    install_ludusavi
     fix_mono_font
     sync_steam
     install_menu_entry

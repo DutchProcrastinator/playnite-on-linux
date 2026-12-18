@@ -1,5 +1,9 @@
 # HANDOFF.md
 
+## Completed (2026-12-18)
+- Ludusavi bridge (`install_ludusavi`, `fix_ludusavi_setting`): `C:\windows\ludusavi.exe` (C#, compiled by `fix`) runs the native Ludusavi through `C:\Ludusavi\run.exe`. Tested in a reflink copy: version check, `api`, `backups`, exit codes, quoting, Unicode, `C:\` path translation; the add-on's log shows valid JSON.
+- Not yet applied to `~/Games/playnite`: the owner must close Playnite and run `fix`.
+
 ## Completed (2026-12-17)
 - Full fresh `install` tested in a headless test prefix, including the installer download (exit code 0).
 - Native Steam helper add-on (`install_steam_art`, C# compiled by `fix`, in Playnite's `Extensions/NativeSteamArt`):

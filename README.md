@@ -12,6 +12,7 @@ A single script creates a Wine prefix, installs Playnite 10.67 and applies the f
 - Playtime tracking for games started from Playnite
 - Game icons, covers and backgrounds for Steam games, taken from native Steam
 - Playnite's own icon in the app menu
+- The [Ludusavi](https://github.com/mtkennerly/ludusavi) add-on, using your native Linux Ludusavi
 
 ## Requirements
 
@@ -45,7 +46,7 @@ Then start Playnite from the app menu. In the first-run wizard, enable the Steam
 | `fix` | Reapply all fixes. Run it after a Playnite update |
 | `run` | Start Playnite |
 
-Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite`), `STEAM_DIR` and `STEAM_CMD`. Use the same values each time.
+Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite`), `STEAM_DIR`, `STEAM_CMD` and `LUDUSAVI_CMD` (default `ludusavi` from `PATH` or `~/.local/bin`). Use the same values each time.
 
 ## What the script fixes
 
@@ -61,6 +62,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | Steam games have no icon (Playnite's Steam add-on uses an old Steam protocol that Steam's servers no longer accept) | Adds a small add-on, "Native Steam helper", that fills in missing icons, covers and backgrounds from native Steam's own cache |
 | Proton and Steam Linux Runtime show up as games | The same add-on moves Steam's tools to Playnite's import exclusions, once. To get one back, remove it from the exclusions in Playnite's library manager |
 | "Cannot set monospace font Consolas" in the log | Sets Playnite's monospace font to Courier New. `fix` only changes this while Playnite is closed |
+| The Ludusavi add-on says Ludusavi is not installed | Puts a small `C:\windows\ludusavi.exe` in the prefix that runs your native Ludusavi, so the add-on's default path `ludusavi` works. A Linux path in the add-on's settings is changed back to `ludusavi` (only while Playnite is closed). Run `fix` again after installing Ludusavi |
 | Playnite keeps showing "Launching" and records no playtime | Watches for the game on the Linux side, and runs a small placeholder in Wine while it runs. The placeholder file (`playnite-tracker.exe`) is in the game folder for about 10 seconds |
 
 ## Updating Playnite and add-ons
@@ -79,6 +81,7 @@ Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Game
 - If you cancel the launch in Steam, Playnite keeps showing "Launching" until you cancel it there too.
 - Playtime is not tracked for non-Steam shortcuts and mods, or if the game folder is read-only.
 - Other themes may still show empty squares.
+- Ludusavi shows Linux paths, so the add-on's "open backup folder" doesn't work. Ludusavi's own Steam and Proton detection finds the saves; its Flatpak version is not supported.
 - Game icons are 32×32 pixels, the size native Steam keeps. Games that native Steam has never shown have no images until it does.
 
 ## Uninstall
