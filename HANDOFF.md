@@ -1,5 +1,8 @@
 # HANDOFF.md
 
+## Completed (2026-12-24)
+- `fix` registers `steam://` links in the prefix, so Playnite's Link actions reach native Steam (`install_bridge`).
+
 ## Completed (2026-12-18)
 - Owner tested the HowLongToBeat, GameActivity and Playtime Insights add-ons from Playnite's add-on browser: they install and work. Listed as tested in `README.md` (with Ludusavi). Docs only, no script change.
 - Earlier today: FFXVI add-on history restored from the Windows backup; animated description clips shown as a still frame (add-on v1.3); AVIF description images converted to PNG (v1.2); Ludusavi bridge confirmed.

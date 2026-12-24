@@ -138,6 +138,11 @@ EOF
     chmod +x "$PREFIX/drive_c/Steam/steam.exe"
     wine reg add 'HKCU\Software\Valve\Steam' /v SteamExe /d 'c:/Steam/steam.exe' /f >/dev/null
     wine reg add 'HKCU\Software\Valve\Steam' /v SteamPath /d 'c:/Steam' /f >/dev/null
+    # For Link actions, such as steam://rungameid/<ID>. Wine ignores this key under HKCU.
+    local key='HKLM\Software\Classes\steam'
+    wine reg add "$key" /ve /d 'URL:Steam Protocol' /f >/dev/null
+    wine reg add "$key" /v 'URL Protocol' /d '' /f >/dev/null
+    wine reg add "$key\shell\open\command" /ve /d '"C:\Steam\steam.exe" "%1"' /f >/dev/null
 }
 
 # Playnite waits for a Windows process from the game's folder, but native Steam runs
