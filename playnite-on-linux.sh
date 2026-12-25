@@ -88,6 +88,12 @@ install_fonts() {
 
 # The default theme takes three icons from Segoe UI Symbol, which Wine lacks.
 # Use Playnite's own bundled icon font for them instead.
+ICO_FONT='FontFamily="{DynamicResource FontIcoFont}"' SEG_FONT='FontFamily="Segoe UI Symbol"'
+ICON_SED=(
+    -e "s/&#xE145;\" $SEG_FONT/\&#xef75;\" $ICO_FONT/"
+    -e "s/&#xE138;\" $SEG_FONT/\&#xee06;\" $ICO_FONT/"
+    -e "s/&#xE14C;\" $SEG_FONT/\&#xedf4;\" $ICO_FONT/"
+)
 fix_icons() {
     say "Fixing the view buttons"
     local xaml
@@ -98,11 +104,27 @@ fix_icons() {
         return
     fi
     cp -f "$xaml" "$xaml.orig"
-    local ico='FontFamily="{DynamicResource FontIcoFont}"' seg='FontFamily="Segoe UI Symbol"'
-    sed -i \
-        -e "s/&#xE145;\" $seg/\&#xef75;\" $ico/" \
-        -e "s/&#xE138;\" $seg/\&#xee06;\" $ico/" \
-        -e "s/&#xE14C;\" $seg/\&#xedf4;\" $ico/" "$xaml"
+    sed -i "${ICON_SED[@]}" "$xaml"
+}
+
+# A Playnite update puts the original theme back. The app menu starts Playnite through
+# this script, which fixes the view buttons again first. It doesn't need this repo.
+install_launcher() {
+    say "Installing the launcher"
+    local dir
+    dir=$(playnite_dir)
+    cat > "$PREFIX/start-playnite.sh" <<EOF
+#!/usr/bin/env bash
+# Starts Playnite. Made by playnite-on-linux; 'fix' overwrites it.
+export WINEPREFIX=$(printf '%q' "$PREFIX") WINEDEBUG=\${WINEDEBUG:--all} WINEDLLOVERRIDES=winemenubuilder.exe=d
+dir=$(printf '%q' "$dir")
+xaml=\$dir/Themes/Desktop/Default/Views/TopPanel.xaml
+if grep -qs 'FontFamily="Segoe UI Symbol"' "\$xaml"; then
+    sed -i$(printf ' %q' "${ICON_SED[@]}") "\$xaml"
+fi
+exec wine "\$dir/Playnite.DesktopApp.exe" --forcesoftrender "\$@"
+EOF
+    chmod +x "$PREFIX/start-playnite.sh"
 }
 
 sync_steam() {
@@ -785,9 +807,8 @@ fix_mono_font() {
 
 install_menu_entry() {
     say "Adding the app menu entry"
-    local dir exe icon=applications-games
+    local dir icon=applications-games
     dir=$(playnite_dir)
-    exe=$dir/Playnite.DesktopApp.exe
     # Playnite's own logo, from the installed copy. Use its full path: a stale
     # icon cache in the icon folder would hide a new icon that is found by name.
     if [[ -f $dir/Themes/Desktop/Default/Images/applogo.png ]]; then
@@ -801,7 +822,7 @@ install_menu_entry() {
 Type=Application
 Name=Playnite
 Comment=Game library manager (Wine)
-Exec=env "WINEPREFIX=$PREFIX" WINEDEBUG=-all WINEDLLOVERRIDES=winemenubuilder.exe=d wine "$exe" --forcesoftrender
+Exec="$PREFIX/start-playnite.sh"
 Icon=$icon
 Categories=Game;
 StartupWMClass=playnite.desktopapp.exe
@@ -894,14 +915,15 @@ cmd_fix() {
     install_ludusavi
     fix_mono_font
     sync_steam
+    install_launcher
     install_menu_entry
 }
 
 cmd_run() {
     need wine
-    local dir
-    dir=$(playnite_dir)
-    exec wine "$dir/Playnite.DesktopApp.exe" --forcesoftrender
+    playnite_dir >/dev/null
+    [[ -x $PREFIX/start-playnite.sh ]] || install_launcher
+    exec "$PREFIX/start-playnite.sh"
 }
 
 case ${1:-} in

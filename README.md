@@ -57,7 +57,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | .NET 4.8 setup hangs forever | Ends a precompile helper (`NGen Worker Process`) after 60 seconds without any CPU use, so setup can continue |
 | Crash in the first-run wizard | Software rendering (`--forcesoftrender` and `DisableHwAcceleration`) |
 | Window buttons show as `0 1 r` | Installs Wine's Marlett and Symbol fonts in the prefix |
-| Three view buttons are empty squares | Uses Playnite's own icon font in the default theme |
+| Three view buttons are empty squares | Uses Playnite's own icon font in the default theme. A Playnite update undoes this, so the launcher (`start-playnite.sh` in the prefix, used by the menu entry and `run`) checks it at every start |
 | A stray extra window for the tray icon | Turns the tray icon off |
 | "Failed to initialize PowerShell script runtime" on the first Play | Builds a small stand-in for the PowerShell library, so Playnite can start games without it |
 | Playnite can't find or start Steam | Puts a small shell script at `C:\Steam\steam.exe` that passes `steam://` links to native Steam |
@@ -71,7 +71,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 
 ## Updating Playnite and add-ons
 
-Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Games/playnite-backup`. After every Playnite update, run `./playnite-on-linux.sh fix`. Updating under Wine has not been tested yet.
+Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Games/playnite-backup`. After every Playnite update, run `./playnite-on-linux.sh fix`. Playnite's own updater works under Wine. If the view buttons are empty squares right after an update, restart Playnite from the app menu.
 
 - Normal (C#) add-ons should work. Tested: HowLongToBeat, GameActivity, Playtime Insights, Ludusavi. PowerShell script add-ons give an error.
 - Other themes may show empty squares for some icons.

@@ -1,5 +1,8 @@
 # HANDOFF.md
 
+## Completed (2026-12-25)
+- Playnite's own updater ran and undid the view button patch. `fix` now installs a launcher (`start-playnite.sh` in the prefix) that reapplies it at every start (`install_launcher`).
+
 ## Completed (2026-12-24)
 - `fix` registers `steam://` links in the prefix, so Playnite's Link actions reach native Steam (`install_bridge`).
 
@@ -11,7 +14,7 @@
 ## Current State
 - `main` pushed, no uncommitted changes, no known bugs.
 - Tested only on Fedora 45, Wine 11.23 Staging, AMD GPU.
-- Not tested: Playnite's own updater under Wine, script add-ons in the interface, Flatpak Steam (not installed on this PC).
+- Not tested: script add-ons in the interface, Flatpak Steam (not installed on this PC).
 - QUBE's description stills (add-on v1.3) not yet confirmed by the owner: restart Playnite and download QUBE's metadata again.
 - Game icons are 32x32 (what native Steam caches); larger `.ico` files would need `appinfo.vdf` parsing.
 - Backup `~/Games/playnite-backup-before-powershell` (3 GB) must not be deleted without asking the owner.

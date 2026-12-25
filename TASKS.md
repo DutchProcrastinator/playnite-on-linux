@@ -11,6 +11,7 @@
 - None known.
 
 ## Recently Completed
+- [2026-12-25] View buttons stay fixed after a Playnite update: a launcher in the prefix reapplies the icon patch at every start. Tested in a copy of the prefix.
 - [2026-12-24] `steam://` Link actions work: `fix` registers the link type in the prefix. Tested in a copy of the prefix, and with a real non-Steam shortcut.
 - [2026-12-18] Owner tested the HowLongToBeat, GameActivity and Playtime Insights add-ons: they install and work.
 - [2026-12-18] Restored FFXVI add-on history (GameActivity, Playtime Insights) from the Windows backup.
