@@ -85,7 +85,7 @@ Make a backup of the prefix first: `cp -a --reflink=auto ~/Games/playnite ~/Game
 - If you cancel the launch in Steam, Playnite keeps showing "Launching" until you cancel it there too.
 - Playtime is not tracked for non-Steam shortcuts and mods, or if the game folder is read-only.
 - Other themes may still show empty squares.
-- Ludusavi shows Linux paths, so the add-on's "open backup folder" doesn't work. Ludusavi's own Steam and Proton detection finds the saves; its Flatpak version is not supported.
+- Ludusavi shows Linux paths, so the add-on's "open backup folder" doesn't work. Ludusavi's own Steam and Proton detection finds the saves; its Flatpak version is not supported. Games that keep their files elsewhere need a custom game in Ludusavi with the exact name Ludusavi uses; for FFXIV through XIVLauncher that is `Final Fantasy XIV: A Realm Reborn`, with files from `~/.xlcore`.
 - Game icons are 32×32 pixels, the size native Steam keeps. Games that native Steam has never shown have no images until it does.
 
 ## Uninstall
