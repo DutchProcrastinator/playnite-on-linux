@@ -31,7 +31,7 @@ Usage: ${0##*/} COMMAND
   install [INSTALLER.exe]  Create the Wine prefix and install Playnite $PLAYNITE_VERSION.
                            Downloads the official installer if no file is given.
   sync-steam               Copy the list of Steam library folders into the prefix.
-                           Run this after adding a Steam library folder.
+                           Starting Playnite does this too.
   fix                      Reapply the fonts, icons, Steam bridge, game tracker,
                            native Steam helper, Ludusavi bridge, monospace font,
                            PowerShell stand-in, memory patch and menu entry.
@@ -250,8 +250,9 @@ EOF
 # this script, which fixes the view buttons and libcef.dll again first. It doesn't need this repo.
 install_launcher() {
     say "Installing the launcher"
-    local dir
+    local dir steam vdf=
     dir=$(playnite_dir)
+    steam=$(find_steam_dir) && vdf=$steam/steamapps/libraryfolders.vdf
     cat > "$PREFIX/start-playnite.sh" <<EOF
 #!/usr/bin/env bash
 # Starts Playnite. Made by playnite-on-linux; 'fix' overwrites it.
@@ -269,19 +270,28 @@ if [[ -f \$patch && -f \$dir/libcef.dll ]]; then
         (cd "\$dir" && wine "\$patch" libcef.dll) || true
     fi
 fi
+# Pick up Steam library folders added since the last start.
+vdf=$(printf '%q' "$vdf")
+if [[ -f \$vdf ]]; then
+    for d in steamapps config; do
+        sed -E $(printf '%q' "$VDF_SED") "\$vdf" > $(printf '%q' "$PREFIX/drive_c/Steam")/\$d/libraryfolders.vdf
+    done
+fi
 exec wine "\$dir/Playnite.DesktopApp.exe" --forcesoftrender "\$@"
 EOF
     chmod +x "$PREFIX/start-playnite.sh"
 }
 
+# Turns a path in libraryfolders.vdf into a Wine one: "/mnt/games" becomes
+# "Z:\\mnt\\games" (backslashes are escaped in VDF).
+VDF_SED='/^[[:space:]]*"path"[[:space:]]/{s|/|\\\\|g;s|("path"[[:space:]]+")|\1Z:|}'
 sync_steam() {
     say "Copying the Steam library list"
     local steam d
     steam=$(find_steam_dir) || { warn "Native Steam not found, skipping. Set STEAM_DIR if it is elsewhere."; return; }
     for d in steamapps config; do
         mkdir -p "$PREFIX/drive_c/Steam/$d"
-        # "/mnt/games" becomes "Z:\\mnt\\games" (backslashes are escaped in VDF).
-        sed -E '/^[[:space:]]*"path"[[:space:]]/{s|/|\\\\|g;s|("path"[[:space:]]+")|\1Z:|}' \
+        sed -E "$VDF_SED" \
             "$steam/steamapps/libraryfolders.vdf" > "$PREFIX/drive_c/Steam/$d/libraryfolders.vdf"
     done
 }

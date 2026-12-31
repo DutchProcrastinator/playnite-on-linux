@@ -11,6 +11,7 @@
 - None known.
 
 ## Recently Completed
+- [2026-12-31] The launcher copies the Steam library list at every start. Tested in a copy of the prefix with a stand-in `wine`.
 - [2026-12-31] Memory use with the embedded browser cut from 1.9 GB to 0.7 GB (2.7 to 1.1 GB with a web page open) by patching `libcef.dll`. Tested in a copy of the prefix.
 - [2026-12-26] FFXIV through XIVLauncher backs up with a Ludusavi custom game (settings on the PC, not in this repo). Tested with the add-on's own command, not from Playnite's menu.
 - [2026-12-25] View buttons stay fixed after a Playnite update: a launcher in the prefix reapplies the icon patch at every start. Tested in a copy of the prefix.

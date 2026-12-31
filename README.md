@@ -44,7 +44,7 @@ Then start Playnite from the app menu. In the first-run wizard, enable the Steam
 | Command | What it does |
 | --- | --- |
 | `install [file]` | Create the prefix and install Playnite |
-| `sync-steam` | Update the Steam library folders. Run it after adding one |
+| `sync-steam` | Update the Steam library folders. The launcher does this at every start, so it's only needed while Playnite is open |
 | `fix` | Reapply all fixes. Run it after a Playnite update |
 | `run` | Start Playnite |
 
@@ -69,6 +69,10 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | "Cannot set monospace font Consolas" in the log | Sets Playnite's monospace font to Courier New. `fix` only changes this while Playnite is closed |
 | The Ludusavi add-on says Ludusavi is not installed | Puts a small `C:\windows\ludusavi.exe` in the prefix that runs your native Ludusavi, so the add-on's default path `ludusavi` works. A Linux path in the add-on's settings is changed back to `ludusavi` (only while Playnite is closed). Run `fix` again after installing Ludusavi |
 | Playnite keeps showing "Launching" and records no playtime | Watches for the game on the Linux side, and runs a small placeholder in Wine while it runs. The placeholder file (`playnite-tracker.exe`) is in the game folder for about 10 seconds |
+
+## Updating this script
+
+Run `git pull`, then `./playnite-on-linux.sh fix` with Playnite closed. This also replaces the launcher.
 
 ## Updating Playnite and add-ons
 
