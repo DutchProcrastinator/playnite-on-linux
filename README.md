@@ -56,6 +56,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 | --- | --- |
 | .NET 4.8 setup hangs forever | Ends a precompile helper (`NGen Worker Process`) after 60 seconds without any CPU use, so setup can continue |
 | Crash in the first-run wizard | Software rendering (`--forcesoftrender` and `DisableHwAcceleration`) |
+| The embedded browser uses about 1.3 GB or more of extra memory: every browser process holds its own copy of `libcef.dll` | Re-aligns the file and moves it to a fixed address, so Wine maps it from disk and the processes share it. The original stays next to it as `libcef.dll.orig` (about 250 MB). The launcher does this again after a Playnite update |
 | Window buttons show as `0 1 r` | Installs Wine's Marlett and Symbol fonts in the prefix |
 | Three view buttons are empty squares | Uses Playnite's own icon font in the default theme. A Playnite update undoes this, so the launcher (`start-playnite.sh` in the prefix, used by the menu entry and `run`) checks it at every start |
 | A stray extra window for the tray icon | Turns the tray icon off |

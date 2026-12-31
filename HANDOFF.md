@@ -1,5 +1,9 @@
 # HANDOFF.md
 
+## Completed (2026-12-31)
+- `fix` and the launcher patch `libcef.dll` to save memory (see `DECISIONS.md`). Tested in a copy of the prefix, including a web page in the embedded browser; a store sign-in was not tested.
+- The owner's real prefix is not patched yet: quit Playnite, then run `./playnite-on-linux.sh fix`.
+
 ## Completed (2026-12-26)
 - FFXIV had no Ludusavi backup: XIVLauncher keeps its settings in `~/.xlcore`, where Ludusavi doesn't look. Added a custom game to the native Ludusavi's own config (outside this repo), named exactly like Ludusavi's entry so the add-on finds it.
 - Backup made with the add-on's own command and compared with the originals; restore only previewed. The script is unchanged.

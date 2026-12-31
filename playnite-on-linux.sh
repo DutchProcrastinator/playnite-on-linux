@@ -34,7 +34,7 @@ Usage: ${0##*/} COMMAND
                            Run this after adding a Steam library folder.
   fix                      Reapply the fonts, icons, Steam bridge, game tracker,
                            native Steam helper, Ludusavi bridge, monospace font,
-                           PowerShell stand-in and menu entry.
+                           PowerShell stand-in, memory patch and menu entry.
                            Run this after a Playnite update.
   run                      Start Playnite.
 
@@ -107,8 +107,147 @@ fix_icons() {
     sed -i "${ICON_SED[@]}" "$xaml"
 }
 
+# The embedded browser's libcef.dll is about 250 MB. Wine can't map it from disk (its
+# sections are not page-aligned) and rewrites its code when it loads it at another
+# address, so every browser process holds a private copy. Re-align the file and move
+# it to an address that is free, so the processes share it.
+install_libcef_patch() {
+    say "Reducing the embedded browser's memory use"
+    local tmp dir dest=$PREFIX/drive_c/Steam
+    local csc=$PREFIX/drive_c/windows/Microsoft.NET/Framework/v4.0.30319/csc.exe
+    dir=$(playnite_dir)
+    [[ -f $csc ]] || { warn ".NET Framework compiler not found, skipping."; return; }
+    mkdir -p "$dest"
+    tmp=$(mktemp -d "$PREFIX/drive_c/pol-build.XXXXXX")
+    libcef_patch_source > "$tmp/patch.cs"
+    (cd "$tmp" && wine "$csc" /nologo /target:exe /optimize+ /out:patch.exe patch.cs) || true
+    if [[ -f $tmp/patch.exe ]]; then
+        mv -f "$tmp/patch.exe" "$dest/libcef-patch.exe"
+    else
+        warn "Could not build the libcef patcher."
+    fi
+    rm -rf "$tmp"
+    [[ -f $dest/libcef-patch.exe && -f $dir/libcef.dll ]] || return 0
+    if playnite_running; then
+        warn "Playnite is running. Close it and run '${0##*/} fix' again to patch libcef.dll."
+        return
+    fi
+    (cd "$dir" && wine "$dest/libcef-patch.exe" libcef.dll) || warn "libcef.dll was not patched."
+}
+
+libcef_patch_source() {
+    cat <<'EOF'
+using System;
+using System.IO;
+
+class Patch
+{
+    const uint Page = 4096;
+    const uint NewBase = 0x40000000;
+
+    static uint U32(byte[] b, long at) { return BitConverter.ToUInt32(b, (int)at); }
+    static ushort U16(byte[] b, long at) { return BitConverter.ToUInt16(b, (int)at); }
+    static void Put(byte[] b, long at, uint v) { Array.Copy(BitConverter.GetBytes(v), 0, b, (int)at, 4); }
+    static uint Round(uint v) { return (v + Page - 1) & ~(Page - 1); }
+
+    static int count;
+    static uint[] va, size, oldAt, oldSize, newAt;
+
+    static long Offset(uint rva)
+    {
+        for (int i = 0; i < count; i++)
+            if (rva >= va[i] && rva - va[i] < oldSize[i]) return (long)newAt[i] + (rva - va[i]);
+        throw new InvalidDataException("address outside the sections");
+    }
+
+    static int Main(string[] args)
+    {
+        try { return Run(Path.GetFullPath(args[0])); }
+        catch (Exception e) { Console.WriteLine("libcef.dll: " + e.Message); return 1; }
+    }
+
+    static int Run(string path)
+    {
+        byte[] src = File.ReadAllBytes(path);
+        long pe = U32(src, 0x3c), opt = pe + 24, table = opt + U16(src, pe + 20);
+        if (U16(src, pe + 4) != 0x14c || U16(src, opt) != 0x10b)
+            throw new InvalidDataException("not a 32-bit library, left alone");
+        if (U32(src, opt + 36) == Page) { Console.WriteLine("Nothing to change."); return 0; }
+        if (U32(src, opt + 32) != Page || U32(src, opt + 128) != 0)
+            throw new InvalidDataException("unexpected layout or signed, left alone");
+
+        count = U16(src, pe + 6);
+        va = new uint[count]; size = new uint[count]; oldAt = new uint[count];
+        oldSize = new uint[count]; newAt = new uint[count];
+        uint headers = U32(src, opt + 60), newHeaders = Round(headers), total = newHeaders, end = 0;
+        for (int i = 0; i < count; i++)
+        {
+            long s = table + 40 * i;
+            va[i] = U32(src, s + 12); oldSize[i] = U32(src, s + 16); oldAt[i] = U32(src, s + 20);
+            size[i] = Round(oldSize[i]);
+            newAt[i] = size[i] == 0 ? 0 : total;
+            total += size[i];
+            if (oldSize[i] != 0) end = Math.Max(end, oldAt[i] + oldSize[i]);
+        }
+        if (end != src.Length) throw new InvalidDataException("data after the last section, left alone");
+
+        byte[] dst = new byte[total];
+        Array.Copy(src, dst, (int)headers);
+        for (int i = 0; i < count; i++)
+        {
+            Array.Copy(src, oldAt[i], dst, newAt[i], oldSize[i]);
+            Put(dst, table + 40 * i + 16, size[i]);
+            Put(dst, table + 40 * i + 20, newAt[i]);
+        }
+        Put(dst, opt + 36, Page);
+        Put(dst, opt + 60, newHeaders);
+
+        // The debug directory also points at places in the file.
+        uint debug = U32(dst, opt + 144), debugSize = U32(dst, opt + 148);
+        for (uint e = 0; debug != 0 && e + 28 <= debugSize; e += 28)
+        {
+            long at = Offset(debug) + e + 24;
+            uint raw = U32(dst, at);
+            for (int i = 0; i < count; i++)
+                if (raw >= oldAt[i] && raw - oldAt[i] < oldSize[i]) { Put(dst, at, newAt[i] + raw - oldAt[i]); break; }
+        }
+
+        // Apply the relocations for the new address now, and keep Windows from moving it.
+        uint delta = unchecked(NewBase - U32(dst, opt + 28));
+        uint reloc = U32(dst, opt + 136), relocSize = U32(dst, opt + 140);
+        if (reloc == 0) throw new InvalidDataException("no relocations, left alone");
+        for (long p = Offset(reloc), stop = p + relocSize; p < stop; )
+        {
+            uint page = U32(dst, p), block = U32(dst, p + 4);
+            if (block < 8) break;
+            for (long q = p + 8; q < p + block; q += 2)
+            {
+                ushort entry = U16(dst, q);
+                if (entry >> 12 == 0) continue;
+                if (entry >> 12 != 3) throw new InvalidDataException("unknown relocation, left alone");
+                long at = Offset(page + (uint)(entry & 0xfff));
+                Put(dst, at, unchecked(U32(dst, at) + delta));
+            }
+            p += block;
+        }
+        Put(dst, opt + 28, NewBase);
+        dst[opt + 70] &= 0xbf; // IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE
+
+        string made = path + ".new", kept = path + ".orig";
+        File.WriteAllBytes(made, dst);
+        File.Delete(kept);
+        File.Move(path, kept);
+        try { File.Move(made, path); }
+        catch (Exception) { File.Move(kept, path); throw; }
+        Console.WriteLine("Patched libcef.dll, the original is libcef.dll.orig.");
+        return 0;
+    }
+}
+EOF
+}
+
 # A Playnite update puts the original theme back. The app menu starts Playnite through
-# this script, which fixes the view buttons again first. It doesn't need this repo.
+# this script, which fixes the view buttons and libcef.dll again first. It doesn't need this repo.
 install_launcher() {
     say "Installing the launcher"
     local dir
@@ -121,6 +260,14 @@ dir=$(printf '%q' "$dir")
 xaml=\$dir/Themes/Desktop/Default/Views/TopPanel.xaml
 if grep -qs 'FontFamily="Segoe UI Symbol"' "\$xaml"; then
     sed -i$(printf ' %q' "${ICON_SED[@]}") "\$xaml"
+fi
+# A file alignment of 512 means an update restored the original libcef.dll.
+patch=$(printf '%q' "$PREFIX/drive_c/Steam/libcef-patch.exe")
+if [[ -f \$patch && -f \$dir/libcef.dll ]]; then
+    pe=\$(od -An -tu4 -j60 -N4 "\$dir/libcef.dll" | tr -d ' ')
+    if [[ \$(od -An -tu4 -j\$((pe + 60)) -N4 "\$dir/libcef.dll" | tr -d ' ') == 512 ]]; then
+        (cd "\$dir" && wine "\$patch" libcef.dll) || true
+    fi
 fi
 exec wine "\$dir/Playnite.DesktopApp.exe" --forcesoftrender "\$@"
 EOF
@@ -913,6 +1060,7 @@ cmd_fix() {
     install_powershell_stub
     install_steam_art
     install_ludusavi
+    install_libcef_patch
     fix_mono_font
     sync_steam
     install_launcher
