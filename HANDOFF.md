@@ -2,7 +2,8 @@
 
 ## Completed (2026-12-31, launcher)
 - The launcher copies the Steam library list at every start. Tested in a copy of the prefix with a stand-in `wine`, so Playnite itself wasn't started.
-- The owner's real launcher does not have this yet: close Playnite and run `./playnite-on-linux.sh fix`.
+- Added the `repair` command and the "Repair Playnite" menu action, and hid "New Window". Tested in a copy of the prefix; not yet clicked in the real dock.
+- The owner's real install has neither yet: close Playnite and run `./playnite-on-linux.sh fix`.
 
 ## Completed (2026-12-31)
 - `fix` and the launcher patch `libcef.dll` to save memory (see `DECISIONS.md`). Tested in a copy of the prefix, including a web page in the embedded browser; a store sign-in was not tested.

@@ -46,7 +46,10 @@ Then start Playnite from the app menu. In the first-run wizard, enable the Steam
 | `install [file]` | Create the prefix and install Playnite |
 | `sync-steam` | Update the Steam library folders. The launcher does this at every start, so it's only needed while Playnite is open |
 | `fix` | Reapply all fixes. Run it after a Playnite update |
+| `repair` | Close Playnite, run `fix` and start it again |
 | `run` | Start Playnite |
+
+You can also right-click Playnite in the app menu or dock and choose **Repair Playnite**. It doesn't need this folder: `fix` keeps a copy of the script in the prefix. It won't run while a game is running.
 
 Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite`), `STEAM_DIR`, `STEAM_CMD` and `LUDUSAVI_CMD` (default `ludusavi` from `PATH` or `~/.local/bin`). Use the same values each time.
 
@@ -72,7 +75,7 @@ Settings are environment variables: `PLAYNITE_PREFIX` (default `~/Games/playnite
 
 ## Updating this script
 
-Run `git pull`, then `./playnite-on-linux.sh fix` with Playnite closed. This also replaces the launcher.
+Run `git pull`, then `./playnite-on-linux.sh fix` with Playnite closed. This also replaces the launcher and the copy that **Repair Playnite** uses.
 
 ## Updating Playnite and add-ons
 

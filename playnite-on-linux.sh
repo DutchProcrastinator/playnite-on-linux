@@ -36,6 +36,8 @@ Usage: ${0##*/} COMMAND
                            native Steam helper, Ludusavi bridge, monospace font,
                            PowerShell stand-in, memory patch and menu entry.
                            Run this after a Playnite update.
+  repair                   Close Playnite, run 'fix' and start it again. This is the
+                           menu entry's "Repair Playnite" action.
   run                      Start Playnite.
 
 Environment:
@@ -910,12 +912,17 @@ fix_ludusavi_setting() {
     echo "Set the Ludusavi add-on's executable path to 'ludusavi'."
 }
 
-playnite_running() {
+# Whether a process of this prefix has a command line matching the pattern.
+prefix_running() {
     local pid
-    for pid in $(pgrep -u "$(id -u)" -f 'Playnite\.(Desktop|Fullscreen)App\.exe' || true); do
+    for pid in $(pgrep -u "$(id -u)" -f "$1" || true); do
         tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | grep -qxF "WINEPREFIX=$PREFIX" && return 0
     done
     return 1
+}
+
+playnite_running() {
+    prefix_running 'Playnite\.(Desktop|Fullscreen)App\.exe'
 }
 
 playnite_data_dir() {
@@ -962,6 +969,66 @@ fix_mono_font() {
     sed -Ei 's/("MonospaceFontFamilyName": *)"Consolas"/\1"Courier New"/' "$cfg"
 }
 
+# The menu entry's "Repair Playnite" action. It runs a copy of this script that is
+# kept in the prefix, so it doesn't need the repo.
+install_repair() {
+    say "Installing the repair action"
+    local copy=$PREFIX/playnite-on-linux.sh
+    if [[ ! ${BASH_SOURCE[0]} -ef $copy ]]; then
+        cp -f "${BASH_SOURCE[0]}" "$copy.new"
+        mv -f "$copy.new" "$copy"
+    fi
+    {
+        printf '#!/usr/bin/env bash\n# Made by playnite-on-linux; "fix" overwrites it.\n'
+        printf 'export PLAYNITE_PREFIX=%q STEAM_DIR=%q STEAM_CMD=%q LUDUSAVI_CMD=%q XDG_DATA_HOME=%q\n' \
+            "$PREFIX" "$STEAM_DIR" "$STEAM_CMD" "$LUDUSAVI_CMD" "$DATA_HOME"
+        printf 'exec bash %q repair\n' "$copy"
+    } > "$PREFIX/repair-playnite.sh"
+    chmod +x "$PREFIX/repair-playnite.sh"
+}
+
+notify() {
+    echo "$1"
+    if command -v notify-send >/dev/null; then
+        notify-send -a Playnite -i "$DATA_HOME/icons/hicolor/256x256/apps/playnite.png" "Repair Playnite" "$1" || true
+    fi
+}
+
+# Closes Playnite, runs 'fix' and starts Playnite again. There is no terminal, so it
+# reports with notifications and writes the output of 'fix' to a log in the prefix.
+cmd_repair() {
+    need wine
+    local exe i log=$PREFIX/repair.log
+    exe=$(playnite_dir)/Playnite.DesktopApp.exe
+    # One repair at a time. Fd 9 is closed for child processes, so they can't keep the lock.
+    exec 9>"$PREFIX/repair.lock"
+    flock -n 9 || exit 0
+    if prefix_running 'playnite-tracker\.exe'; then
+        notify "A game is running. Close it first."
+        exit 1
+    fi
+    if playnite_running; then
+        notify "Closing Playnite..."
+        wine "$exe" --shutdown >/dev/null 2>&1 9>&- &
+        for ((i = 0; i < 60; i++)); do
+            playnite_running || break
+            sleep 1 9>&-
+        done
+        if playnite_running; then
+            notify "Playnite did not close. Close it and try again."
+            exit 1
+        fi
+    fi
+    notify "Repairing. Playnite starts again when this is done."
+    if bash "${BASH_SOURCE[0]}" fix >"$log" 2>&1 9>&-; then
+        notify "Done."
+    else
+        notify "The repair failed, see $log"
+    fi
+    exec 9>&-
+    exec "$PREFIX/start-playnite.sh"
+}
+
 install_menu_entry() {
     say "Adding the app menu entry"
     local dir icon=applications-games
@@ -983,6 +1050,12 @@ Exec="$PREFIX/start-playnite.sh"
 Icon=$icon
 Categories=Game;
 StartupWMClass=playnite.desktopapp.exe
+SingleMainWindow=true
+Actions=repair;
+
+[Desktop Action repair]
+Name=Repair Playnite
+Exec="$PREFIX/repair-playnite.sh"
 EOF
 }
 
@@ -1074,6 +1147,7 @@ cmd_fix() {
     fix_mono_font
     sync_steam
     install_launcher
+    install_repair
     install_menu_entry
 }
 
@@ -1088,6 +1162,7 @@ case ${1:-} in
     install) shift; cmd_install "$@" ;;
     sync-steam) playnite_dir >/dev/null; sync_steam ;;
     fix) cmd_fix ;;
+    repair) cmd_repair ;;
     run) cmd_run ;;
     -h|--help|help) usage ;;
     *) usage >&2; exit 2 ;;
