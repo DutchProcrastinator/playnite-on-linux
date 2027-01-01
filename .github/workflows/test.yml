@@ -1,0 +1,9 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  shell:
+    uses: DutchProcrastinator/workflows/.github/workflows/shell-check.yml@v1
